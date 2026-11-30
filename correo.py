@@ -54,6 +54,7 @@ MAX_CUERPO = 700
 
 _servicio = None
 _fallo = None
+_espera = None             # calendario.Espera, creada al primer uso
 
 
 def _sin_tildes(s):
@@ -154,11 +155,29 @@ def buscar_contacto(nombre):
 
 def conectar(interactivo=False):
     """Servicio de Gmail, o None. Reutiliza el OAuth del calendario."""
-    global _servicio, _fallo
+    global _servicio, _espera
     if _servicio:
         return _servicio
 
     import calendario          # comparte credenciales y token
+    # Lo mismo que en el calendario (ver calendario.Espera): con el permiso
+    # caducado, cada "léeme los correos" volvía a pedir la renovación a
+    # Google para que le dijera lo mismo. Va aparte del calendario porque
+    # pueden fallar por separado.
+    if _espera is None:
+        _espera = calendario.Espera()
+    if not interactivo and _espera.activa():
+        return None
+    servicio = _conectar(calendario, interactivo)
+    if servicio:
+        _espera.bien()
+    elif not interactivo:
+        _espera.fallo()
+    return servicio
+
+
+def _conectar(calendario, interactivo):
+    global _servicio, _fallo
     config = calendario.config_oauth()
     if not config:
         _fallo = "faltan las credenciales de Google (mira .env.example)"

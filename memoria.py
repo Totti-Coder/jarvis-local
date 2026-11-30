@@ -424,8 +424,11 @@ def hora_hablada(h, mi):
 # OPERACIONES
 # ---------------------------------------------------------------
 
-def anadir_tarea(texto, cuando=""):
-    momento, tiene_hora = interpretar_cuando(cuando)
+def anadir_tarea(texto, cuando="", ahora=None):
+    # `ahora` se inyecta como en el resto del modulo: sin el, "el jueves"
+    # dependia del dia en que corriera el test, y test_contexto empezo a
+    # fallar en cuanto el calendario de verdad paso de la semana fijada
+    momento, tiene_hora = interpretar_cuando(cuando, ahora)
     with _conectar() as con:
         cur = con.execute(
             "INSERT INTO tareas (texto, cuando_texto, cuando_iso, tiene_hora, creada)"
@@ -450,7 +453,7 @@ def anadir_tarea(texto, cuando=""):
             print(f"[calendar] no se pudo sincronizar: {e}")
 
     if momento:
-        return f"Apuntado: {texto}, {en_palabras(momento.isoformat(), tiene_hora)}."
+        return f"Apuntado: {texto}, {en_palabras(momento.isoformat(), tiene_hora, ahora)}."
     if cuando:
         # Se guarda igual, pero se avisa de que no se entendió el cuándo
         return f"Apuntado: {texto}. No he entendido cuándo, lo dejo sin fecha."

@@ -56,6 +56,9 @@ jobs:
       - name: Agenda propia + Google Calendar, sin repetir
         run: python test_agenda_externa.py
 
+      - name: Permiso de Google caducado — no insistir en cada frase
+        run: python test_espera_google.py
+
       - name: Borrar por fecha, sin llevarse la agenda entera
         run: python test_borrar_fecha.py
 

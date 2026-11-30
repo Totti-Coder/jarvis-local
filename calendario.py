@@ -20,6 +20,7 @@ Ni .env ni token.json deben subirse a git: están en .gitignore.
 
 import json
 import os
+import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -89,6 +90,63 @@ _servicio = None
 _fallo = None
 
 
+# ---------------------------------------------------------------
+# NO INSISTIR CUANDO GOOGLE YA HA DICHO QUE NO
+#
+# Con el permiso caducado (Google lo caduca a los 7 dias en modo Testing),
+# conectar() fallaba y no se acordaba: cada "que tengo", cada tarea nueva y
+# cada vuelta del vigilante volvia a pedir la renovacion a Google, esperaba
+# la respuesta y llenaba jarvis.log con el mismo invalid_grant. Un permiso
+# caducado no se arregla solo, asi que preguntar cada vez solo cuesta
+# tiempo en mitad de una frase.
+#
+# Ahora, tras un fallo, no se vuelve a intentar en un rato. Y en cuanto
+# token.json cambia (has ejecutado python calendario.py o python correo.py)
+# se reintenta al momento, sin esperar ni reiniciar el servidor.
+# ---------------------------------------------------------------
+
+REINTENTO_S = 600          # sin internet, a los 10 minutos se prueba otra vez
+
+
+def _huella_token():
+    """Cuando se escribio token.json por ultima vez, o None si no existe."""
+    try:
+        return TOKEN.stat().st_mtime
+    except OSError:
+        return None
+
+
+class Espera:
+    """Recuerda que la conexion fallo, para no repetirla en cada llamada.
+
+    Una por servicio (calendario y correo), porque pueden fallar por
+    separado. El reloj se inyecta para que los tests no esperen.
+    """
+
+    def __init__(self, reloj=time.monotonic, huella=_huella_token):
+        self.reloj = reloj
+        self.huella = huella
+        self._desde = None          # (cuando fallo, huella del token entonces)
+
+    def fallo(self):
+        self._desde = (self.reloj(), self.huella())
+
+    def bien(self):
+        self._desde = None
+
+    def activa(self, pausa=REINTENTO_S):
+        """True si hay que contestar "no" sin preguntar a Google."""
+        if self._desde is None:
+            return False
+        cuando, huella = self._desde
+        if self.huella() != huella:
+            return False            # token nuevo: alguien lo ha reautorizado
+        return self.reloj() - cuando < pausa
+
+
+_espera = Espera()
+
+
 def disponible():
     """¿Se puede usar Calendar ahora mismo? (sin intentar conectarse)"""
     return config_oauth() is not None
@@ -104,6 +162,19 @@ def conectar(interactivo=False):
     global _servicio, _fallo
     if _servicio:
         return _servicio
+    # Acaba de fallar y nada ha cambiado: se contesta que no sin ir a Google
+    if not interactivo and _espera.activa():
+        return None
+    servicio = _conectar(interactivo)
+    if servicio:
+        _espera.bien()
+    elif not interactivo:
+        _espera.fallo()
+    return servicio
+
+
+def _conectar(interactivo):
+    global _servicio, _fallo
     config = config_oauth()
     if not config:
         _fallo = "faltan las credenciales de Google (mira .env.example)"

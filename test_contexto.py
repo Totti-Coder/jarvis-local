@@ -100,7 +100,7 @@ comprueba("y al borrarla, el hilo se corta", hilo.tarea_reciente(HOY) is None)
 print("\n" + "=" * 74)
 print("MOVER UNA TAREA DE HORA")
 print("=" * 74)
-memoria.anadir_tarea("dentista", "mañana a las 5")
+memoria.anadir_tarea("dentista", "mañana a las 5", HOY)
 t = memoria.ultima_apuntada()
 comprueba("la última apuntada se puede recuperar",
           t and t["texto"] == "dentista", t)
@@ -116,7 +116,7 @@ comprueba("una hora que no se entiende no toca nada",
           memoria.cambiar_cuando(t["id"], "en marcha", HOY) is None)
 
 print("\n  decir solo la hora no puede cambiar el día:")
-memoria.anadir_tarea("llamar al banco", "el jueves a las nueve")
+memoria.anadir_tarea("llamar al banco", "el jueves a las nueve", HOY)
 banco = memoria.ultima_apuntada()
 comprueba("se apunta con la hora dicha en letra",
           banco["cuando_iso"].startswith("2026-10-22T09:00"), banco["cuando_iso"])
