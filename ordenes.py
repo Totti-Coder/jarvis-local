@@ -19,6 +19,7 @@ import contexto
 import cronometro
 import diario
 import horas
+import multimedia
 import perfil
 import rutinas
 import temporizador
@@ -96,6 +97,11 @@ def detectar(frase, estado=None):
     c = cronometro.orden(frase, estado.crono_visible)
     if c:
         return ("cronometro", c)
+    # "Pausa la música", "siguiente canción": como "para" en el cronómetro,
+    # tiene que pasar ya, no tras un segundo de modelo
+    m = multimedia.control(frase)
+    if m:
+        return ("multimedia", m)
     h = horas.orden(frase, estado.sesion_abierta, estado.clientes)
     if h:
         return ("horas", h)

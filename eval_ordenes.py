@@ -132,6 +132,16 @@ CASOS = [
     ("Mándale un correo a Ana", "modelo", ""),
     ("¿Qué puedo deshacer?", "modelo", ""),
     ("Me he equivocado de hora al apuntar la cita", "modelo", ""),
+
+    # ---- música: pausa, siguiente, anterior (teclas multimedia) ----
+    ("Pausa la música", "multimedia:pausa", ""),
+    ("Para la música", "multimedia:pausa", "panel"),
+    ("Reanuda la canción", "multimedia:pausa", ""),
+    ("Siguiente canción", "multimedia:siguiente", ""),
+    ("Pasa de canción", "multimedia:siguiente", ""),
+    ("Ponme la anterior", "multimedia:anterior", ""),
+    # poner una canción SÍ pasa por el router: hay que elegir qué
+    ("Ponme una canción", "modelo", ""),
 ]
 
 
@@ -157,6 +167,8 @@ def etiqueta(det):
         return f"horas:{dato[0]}"
     if tipo == "deshacer":
         return "deshacer"
+    if tipo == "multimedia":
+        return f"multimedia:{dato}"
     return f"{tipo}:{dato['nombre']}"
 
 

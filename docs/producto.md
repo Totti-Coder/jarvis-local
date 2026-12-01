@@ -66,6 +66,7 @@ Cada una salió de un fallo real o de una medición, no de una intuición.
 | **Busca en internet solo cuando hace falta** | Una búsqueda cuesta segundos. Para *"¿quién pintó Las Meninas?"* sobra |
 | **El tiempo con Open-Meteo, no con OpenWeather** | OpenWeather pide registro y clave, y su One Call 3.0 pide tarjeta aunque no pases del plan gratis. Los datos son equivalentes (ambos sirven los de los servicios nacionales), y la promesa de "cero claves de API" vale más que esa diferencia |
 | **Te avisa sin preguntar, pero nunca te interrumpe** | Un recordatorio que pisa lo que estás diciendo es peor que no tenerlo |
+| **Una canción concreta suena en YouTube, no en Spotify** | Medido con cuenta gratuita: abrir una pista de Spotify desde fuera solo navega, no la pone. Elegirla exige su API con Premium, y simular clics en su ventana es agencia excesiva. Jarvis dice la verdad ("dale tú al play") en vez de fingir que suena; "pon Spotify" a secas sí suena, confirmado por el título de su ventana |
 | **El router se mide, no se intuye** | 103 frases reales al 100 % (98 % dichas por voz). Cada error encontrado entra como caso permanente |
 
 ## Lo que NO se construye (y por qué)
@@ -84,7 +85,7 @@ Esta lista pesa tanto como la de funcionalidades.
 
 | Qué | Hoy |
 |---|---|
-| Acierto del router (elegir la acción correcta) | **108/108** frases reales · **98 %** dichas por voz |
+| Acierto del router (elegir la acción correcta) | **116/116** frases reales · **98 %** dichas por voz |
 | Órdenes fijas entendidas (cronómetro, temporizador, horas, rutinas) | **74/74** en texto · **94 %** dichas por voz sintética |
 | Tests | **999 casos**, 830 en el CI |
 | Latencia de voz a respuesta | **~0,8 s** |

@@ -15,7 +15,7 @@
   <img alt="Latencia" src="https://img.shields.io/badge/voz→respuesta-~0.8s-2ea44f?style=for-the-badge">
   <img alt="APIs de pago" src="https://img.shields.io/badge/API_keys-0-2ea44f?style=for-the-badge">
   <img alt="Offline" src="https://img.shields.io/badge/offline--first-100%25-2ea44f?style=for-the-badge">
-  <img alt="Router" src="https://img.shields.io/badge/router_eval-108%2F108-2ea44f?style=for-the-badge">
+  <img alt="Router" src="https://img.shields.io/badge/router_eval-116%2F116-2ea44f?style=for-the-badge">
 </p>
 
 <p align="center">
@@ -26,7 +26,7 @@
   <img alt="Piper" src="https://img.shields.io/badge/Piper-neural_TTS-7C3AED">
   <img alt="SQLite" src="https://img.shields.io/badge/SQLite-source_of_truth-003B57?logo=sqlite&logoColor=white">
   <img alt="Tests" src="https://img.shields.io/badge/tests-999_casos-2ea44f">
-  <img alt="Herramientas" src="https://img.shields.io/badge/tool_calling-13_funciones-0ea5e9">
+  <img alt="Herramientas" src="https://img.shields.io/badge/tool_calling-14_funciones-0ea5e9">
 </p>
 
 ---
@@ -109,7 +109,7 @@ medición, no de una intuición.
   **rompe la conversación**: contestaba *"no tengo una función específica para
   contar chistes"*. Tres intentos de arreglarlo por prompt fracasaron. Se
   resolvió por arquitectura: **dos llamadas al LLM con personalidades
-  distintas**, y el conversador no ve una herramienta jamás. Resultado: **108/108
+  distintas**, y el conversador no ve una herramienta jamás. Resultado: **116/116
   frases enrutadas** y conversación intacta.
 
 - **🛡️ Deterministic Guardrails — *el modelo propone, el código dispone*** —
@@ -232,6 +232,9 @@ mover Whisper a CPU.
 
 **💻 Control del PC**
 - Abre y cierra programas
+- **Pone música y vídeos:** *"ponme una canción"*,
+  *"abre YouTube y ponme un vídeo de gatos"*; si no dices cuál, elige él.
+  *"Pausa la música"*, *"siguiente canción"*
 - Detecta tus juegos de Steam
 - Apagar/reiniciar **con confirmación**
 - Volumen, bloqueo, capturas
@@ -257,7 +260,7 @@ tu nombre, tu ciudad y tu horario, y deja de preguntártelos · 🤫 corta la gr
 hablar (VAD) · ✋ interrumpible a media frase · ⚡ streaming por frases.
 
 <details>
-<summary><b>🔧 Las 12 herramientas</b></summary>
+<summary><b>🔧 Las 14 herramientas</b></summary>
 
 <br>
 
@@ -266,7 +269,7 @@ hablar (VAD) · ✋ interrumpible a media frase · ⚡ streaming por frases.
 | `anadir_tarea` | `enviar_correo` | `abrir_programa` | `que_hora_es` · `el_tiempo` |
 | `listar_tareas` | `leer_correos` | `cerrar_programa` | `buscar_en_web` |
 | `completar_tarea` | | `control_sistema` | `recordar_dato` |
-| | | `ejecutar_atajo` | |
+| | | `ejecutar_atajo` | `reproducir` |
 
 </details>
 
@@ -436,7 +439,7 @@ así que no hay inyección posible.
 
 **999 casos** sobre la lógica que puede romperse en silencio —intérprete de
 fechas, troceado para la voz, parseo MIME del correo, síntesis— más una **eval
-suite del router con 108 frases reales al 100 %** (98 % dichas por voz), que es la pieza menos
+suite del router con 116 frases reales al 100 %** (98 % dichas por voz), que es la pieza menos
 determinista del sistema y la única forma de saber si una mejora lo es.
 
 **En CI corren 830 de los 999 casos**, sin instalar una sola dependencia:
@@ -448,7 +451,7 @@ y los modelos de voz, así que se ejecutan en local — prometer en el badge lo
 que el runner no puede probar sería peor que no tener CI.
 
 ```bash
-python eval_router.py     # 108 frases · acierto por categoría · % global  (--voz: dichas y oídas)
+python eval_router.py     # 116 frases · acierto por categoría · % global  (--voz: dichas y oídas)
 python eval_ordenes.py    # 81 órdenes fijas (cronómetro, temporizador, horas, rutinas)
 python eval_conversador.py     # ¿promete cosas que no puede hacer? (mide con el modelo)
 python eval_ordenes.py --voz   # las mismas, DICHAS por Piper y oídas por Whisper
@@ -499,7 +502,7 @@ de caso, listas para pegarlas en el eval que toque. Antes esto dependía de que
 alguien estuviera delante para verlo.
 
 **Cada bug encontrado se convierte en un caso permanente.** El set del router
-creció de 42 a 108 frases así: cada vez que enrutaba mal algo real, esa frase
+creció de 42 a 116 frases así: cada vez que enrutaba mal algo real, esa frase
 entró en la evaluación.
 
 </details>
@@ -580,7 +583,7 @@ ahora             403             403             403             403
 ajustes.py      Constantes: modelo, voz, umbrales. Todo en un sitio
 servidor.py     FastAPI + la clase Conversacion (una por pestaña)
 guardia.py      Quién puede conectarse: Origin, Host y PIN
-router.py       12 herramientas y ~12 guardas deterministas
+router.py       14 herramientas y ~12 guardas deterministas
 redactor.py     Redacción de correos y detección de negativas
 escucha.py      Whisper: cargar y transcribir
 filtro_voz.py   Tira lo que Whisper se inventa en el silencio
@@ -597,6 +600,7 @@ voz.py          Piper, cola de voz, troceado de frases
 audio.py        Micrófono del PC y del navegador, mismo interfaz
 memoria.py      SQLite + intérprete de fechas en español
 sistema.py      Control del PC: lista blanca, Steam, atajos
+multimedia.py   Música y vídeos: YouTube, Spotify, pausa y siguiente
 correo.py       Gmail: leer, resumir, redactar, enviar
 certificado.py  HTTPS autofirmado, para el micrófono del móvil
 lanzador.pyw    Doble clic: arranca sin consola y abre la ventana
@@ -636,7 +640,7 @@ index.html      Interfaz + popup del correo (Three.js)
 ├── atajos.EJEMPLO.json
 │
 │   # TESTS
-├── eval_router.py          # Acierto del router            (108 frases)
+├── eval_router.py          # Acierto del router            (116 frases)
 ├── test_memoria.py         # Fechas y horas habladas        (37 casos)
 ├── test_ventanas.py        # Franjas, tramos y findes       (32 casos)
 ├── test_horas.py           # Ambigüedad de "a las 8.40"     (20 casos)

@@ -41,6 +41,7 @@ import estado
 import guardia
 import horas
 import memoria
+import multimedia
 import ordenes
 import papelera
 import perfil
@@ -983,6 +984,9 @@ class Conversacion:
             await self._quitar_rutina(dato, pregunta)
         elif tipo == "rutina":
             await self._correr_rutina(dato, pregunta)
+        elif tipo == "multimedia":
+            frase = await asyncio.to_thread(multimedia.pulsar, dato)
+            await self.decir_turno(frase, "música", pregunta)
         elif tipo == "deshacer":
             await self._deshacer(pregunta)
         elif tipo == "contexto":

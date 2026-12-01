@@ -21,6 +21,7 @@ import llm
 
 import correo
 import memoria
+import multimedia
 import tiempo
 import sistema
 from ajustes import MODELO_LLM, NOMBRE, NUM_CTX, PROMPT_SISTEMA
@@ -112,6 +113,22 @@ HERRAMIENTAS = [
                          "description": "Qué abrir, con las palabras del usuario: "
                                         "'spotify', 'el navegador', 'la calculadora'"}},
             "required": ["programa"]}}},
+    {"type": "function", "function": {
+        "name": "reproducir",
+        "description": "Pone música o un vídeo y empieza a sonar: una canción en "
+                       "Spotify o un vídeo en YouTube. Úsala para 'ponme una "
+                       "canción', 'pon música', 'ponme Bohemian Rhapsody', 'abre "
+                       "YouTube y ponme un vídeo', 'quiero escuchar algo de Estopa'. "
+                       "NO es abrir_programa: aquí además se elige qué suena.",
+        "parameters": {"type": "object", "properties": {
+            "que": {"type": "string",
+                    "description": "Qué poner: canción, artista o tema del vídeo, "
+                                   "como lo dijo el usuario. Si no dice nada concreto "
+                                   "('ponme una canción', 'un vídeo'), déjalo vacío: "
+                                   "se elige solo."},
+            "donde": {"type": "string", "enum": ["", "spotify", "youtube"],
+                      "description": "Solo si lo nombra o pide un vídeo"}},
+            "required": []}}},
     {"type": "function", "function": {
         "name": "enviar_correo",
         "description": "Escribe y manda un correo por Gmail a alguien de la agenda "
@@ -242,7 +259,11 @@ Usa que_hora_es SOLO cuando pregunte qué hora es AHORA o en qué fecha
 estamos, sin referirse a ninguna tarea suya.
 
 Usa abrir_programa cuando pida abrir una aplicación:
-"abre spotify", "pon música", "ábreme el navegador", "abre la calculadora".
+"abre spotify", "ábreme el navegador", "abre la calculadora".
+
+Usa reproducir cuando pida que SUENE algo, aunque además nombre la aplicación:
+"pon música", "ponme una canción", "ponme algo de Queen", "abre Spotify y
+ponme una canción", "abre YouTube y ponme un vídeo de gatos".
 
 Usa enviar_correo cuando pida escribir o mandar un correo a alguien:
 "mándale un correo a Ana diciendo que llego tarde", "escríbele a mi jefe".
@@ -305,6 +326,10 @@ FUNCIONES = {
     "control_sistema": lambda accion="", **k: sistema.ejecutar_accion(accion),
     "ejecutar_atajo": lambda nombre="", **k: sistema.ejecutar_atajo(nombre),
     "el_tiempo": lambda lugar="", cuando="", **k: _el_tiempo(lugar, cuando),
+    # La frase original va en "frase": la pone enrutar(), no el modelo, y es
+    # la que decide la plataforma ("un vídeo" es YouTube diga lo que diga él)
+    "reproducir": lambda que="", donde="", frase="", **k: multimedia.reproducir(
+        que, donde, frase, memoria.datos_conocidos()),
 }
 
 
@@ -729,11 +754,27 @@ def enrutar(pregunta):
         options={"num_ctx": NUM_CTX, "temperature": 0.0},
     )
     llamadas = r.message.tool_calls or []
+    nombre = llamadas[0].function.name if llamadas else None
+    args = dict(llamadas[0].function.arguments) if llamadas else {}
+
+    # Poner música o un vídeo. "Abre YouTube y ponme un vídeo" son dos
+    # cosas, y el modelo elegía la primera (abrir_programa): se abría
+    # YouTube y no sonaba nada. Si la frase pide con todas las letras que
+    # suene algo, es reproducir, diga lo que diga el modelo, y la frase
+    # original viaja con los argumentos para decidir dónde
+    if multimedia.pide_reproducir(pregunta) and nombre != "reproducir":
+        print(f"[router] {nombre or 'conversación'} -> reproducir: {pregunta!r} pide que suene algo")
+        nombre, args = "reproducir", {"que": "", "donde": ""}
+    if nombre == "reproducir":
+        # Y al revés: sin verbo de poner, es hablar DE música, no pedirla
+        if not multimedia.tiene_verbo_poner(pregunta):
+            print(f"[router] descarto reproducir: {pregunta!r} no pide que suene nada")
+            return None, None
+        args["frase"] = pregunta
+        return nombre, args
+
     if not llamadas:
         return None, None
-
-    nombre = llamadas[0].function.name
-    args = dict(llamadas[0].function.arguments)
 
     # Un "sí" o un "no" suelto no es una orden. Solo significa algo cuando
     # responde a una pregunta, y de eso se encarga el turno anterior.

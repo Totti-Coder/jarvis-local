@@ -97,6 +97,15 @@ CASOS = [
 
     # ---- control del ordenador ----
     ("Abre Spotify",                                 "abrir_programa", "sistema"),
+    # ---- que suene algo: abrir no basta, hay que elegir qué ----
+    ("Ponme una canción",                            "reproducir", "musica"),
+    ("Pon música",                                   "reproducir", "musica"),
+    ("Abre Spotify y ponme una canción",             "reproducir", "musica"),
+    ("Abre YouTube y ponme un vídeo",                "reproducir", "musica"),
+    ("Ponme Bohemian Rhapsody de Queen",             "reproducir", "musica"),
+    ("Quiero escuchar algo de Estopa",               "reproducir", "musica"),
+    ("Ponme un vídeo de gatos en YouTube",           "reproducir", "musica"),
+    ("¿Qué canción es esta?",                        None,         "charla"),
     # "administrador de TAREAS" no es apuntar una tarea
     ("Abre el administrador de tareas",              "abrir_programa", "sistema"),
     ("Abre el panel de control",                     "abrir_programa", "sistema"),
@@ -203,7 +212,7 @@ print("\n" + "-" * 74)
 print("POR CATEGORÍA")
 print("-" * 74)
 for cat in ("apuntar", "consultar", "completar", "reloj", "recordar",
-            "buscar", "tiempo", "sistema", "correo", "charla"):
+            "buscar", "tiempo", "sistema", "musica", "correo", "charla"):
     if not total_categoria[cat]:
         continue
     n, t = por_categoria[cat], total_categoria[cat]

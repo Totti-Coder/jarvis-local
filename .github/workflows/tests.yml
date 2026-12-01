@@ -59,6 +59,9 @@ jobs:
       - name: Permiso de Google caducado — no insistir en cada frase
         run: python test_espera_google.py
 
+      - name: Música y vídeos — qué se pide, dónde, y qué se abre
+        run: python test_multimedia.py
+
       - name: Borrar por fecha, sin llevarse la agenda entera
         run: python test_borrar_fecha.py
 
