@@ -22,6 +22,7 @@ import llm
 import correo
 import memoria
 import multimedia
+import politica
 import tiempo
 import sistema
 from ajustes import MODELO_LLM, NOMBRE, NUM_CTX, PROMPT_SISTEMA
@@ -945,15 +946,26 @@ def momento_en(pregunta):
     return ""
 
 
-def ejecutar(nombre, args):
-    """Ejecuta la herramienta. El resultado ya viene redactado para decirlo."""
+def ejecutar(nombre, args, frase="", origen="voz"):
+    """Ejecuta la herramienta. El resultado ya viene redactado para decirlo.
+
+    Pasa SIEMPRE por la política (ver politica.py): ella decide si se hace,
+    lo apunta en el registro y frena lo que vaya demasiado deprisa. Lo
+    irreversible no llega aquí sin confirmar (el servidor pregunta antes);
+    si llegara, la política lo para igual. Dos cerraduras, no una.
+    """
     funcion = FUNCIONES.get(nombre)
     if not funcion:
         return None
+    # Los argumentos vienen del modelo: pueden faltar o venir anidados.
+    limpios = {k: (v if isinstance(v, str) else str(v))
+               for k, v in (args or {}).items() if v is not None}
     try:
-        # Los argumentos vienen del modelo: pueden faltar o venir anidados.
-        limpios = {k: (v if isinstance(v, str) else str(v))
-                   for k, v in (args or {}).items() if v is not None}
-        return funcion(**limpios)
+        return politica.ejecutar(nombre, limpios, lambda: funcion(**limpios),
+                                 origen=origen, frase=frase or limpios.get("frase", ""))
+    except politica.Denegado as e:
+        return politica.frase_denegado(e)
+    except politica.Confirmar:
+        return "Eso no tiene vuelta atrás: pídemelo otra vez y te lo confirmo antes."
     except Exception as e:
         print(f"Error en la herramienta {nombre}: {e}")

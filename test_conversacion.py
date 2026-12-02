@@ -264,7 +264,7 @@ async def un_turno(escenario, hilo=None):
     # --- dobles, distintos segun el escenario ---
     servidor.enrutar = lambda p: ruta
     servidor.hablar = lambda t: None
-    servidor.ejecutar = lambda n, a: (
+    servidor.ejecutar = lambda n, a, *resto: (
         None if nombre == "herramienta_sin_dato" else
         "No encuentro esa tarea en tu lista." if nombre == "diario_apunta" else
         "Hoy tienes: dentista a las 5.")

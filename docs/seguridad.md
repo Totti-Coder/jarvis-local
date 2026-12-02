@@ -86,6 +86,62 @@ bueno entra.
 
 ---
 
+## La base para dar más autonomía: política, registro y freno
+
+Antes de dejar que Jarvis haga más cosas por su cuenta, hacía falta poder
+controlar y revisar lo que hace. Son tres piezas:
+
+**1. Una sola puerta para toda acción** ([`politica.py`](../politica.py)).
+Antes cada barrera estaba en su sitio (la confirmación de apagar aquí, la del
+correo allá) y una herramienta nueva podía olvidarse de la suya. Ahora toda
+acción con efecto pasa por `politica.ejecutar()`, que se hace tres preguntas:
+
+| Pregunta | Respuestas |
+|---|---|
+| ¿Qué riesgo tiene? | solo lee · se puede deshacer · no tiene vuelta atrás |
+| ¿De dónde sale la orden? | tu voz · una rutina tuya · un botón · **algo de fuera** (una web, un correo) |
+| ¿Va demasiado deprisa? | un límite por herramienta: 5 correos por hora, 10 programas por minuto... |
+
+| Regla | Qué hace |
+|---|---|
+| Lo que no está en el catálogo | No se hace (denegar por defecto) |
+| Viene de fuera y no es solo leer | No se hace nunca, ni confirmado |
+| No tiene vuelta atrás y no lo has confirmado | Se pregunta |
+| Pasa de su límite | No se hace, y dice por qué |
+
+Las confirmaciones de siempre siguen en el servidor; la política es una
+segunda cerradura. Comprobado en `test_freno.py`: llamar a la herramienta de
+apagar saltándose la pregunta no apaga nada.
+
+**2. Un registro de todo lo que hace** ([`auditoria.py`](../auditoria.py)).
+Cada acción, hecha o frenada: cuándo, de dónde vino la orden, qué frase,
+qué herramienta, la decisión y el resultado. Cada línea lleva la huella
+SHA-256 de la anterior, así que cambiar o borrar una rompe la cadena y
+`python auditoria.py --verificar` dice dónde. Al arrancar se comprueba solo.
+El cuerpo de los correos no se guarda, solo cuánto medía. Se conserva 180
+días y se le puede preguntar: *"¿qué acciones has hecho hoy?"*.
+
+Lo que no cubre: quien tenga acceso a tu disco puede reescribir la cadena
+entera. Firmarla con una clave guardada en DPAPI es el siguiente paso.
+
+**3. El freno de mano.** *"Para todo"*, *"detente"*, *"alto"*, el botón
+**Detener** de la barra o la tecla **Esc**. Corta lo que esté haciendo,
+descarta la grabación a medias, olvida la pregunta en el aire (un "sí"
+despistado ya no manda el correo) y cancela el temporizador. Lo que ya está
+hecho no se toca: para eso está *"deshazlo"*.
+
+| Norma | Qué pide | Cómo se cubre |
+|---|---|---|
+| OWASP LLM06, agencia excesiva | Limitar lo que el agente puede hacer, no solo lo que dice | Catálogo cerrado, niveles de riesgo, confirmación |
+| OWASP LLM01, inyección indirecta | Que lo leído de fuera no se convierta en acciones | Origen "externo": solo lectura |
+| OWASP LLM10, consumo sin límite | Que un bucle no se desboque | Límites por herramienta |
+| OWASP agéntico T8, no poder rastrear | Saber quién hizo qué | Registro encadenado |
+| ISO 27001 A.8.15, registro de eventos | Registros completos y protegidos | Registro encadenado y verificado al arrancar |
+| Ley de IA de la UE, art. 12 y 14 | Trazabilidad y supervisión humana | Registro, confirmaciones y freno |
+| RGPD, minimización | Guardar solo lo necesario | Sin cuerpo de correos, textos recortados, 180 días |
+
+---
+
 ## Modelo de amenazas
 
 | Amenaza | Defensa | Dónde |
@@ -106,6 +162,10 @@ bueno entra.
 | **Whisper alucina y dispara una orden** | No devuelve silencio ante el silencio: con ruido escribió *"¡Suscríbete!"*. Si cae en "para" o "dale", el asistente actuaría solo. Se descarta por la probabilidad de no-voz del modelo, con el umbral medido | `filtro_voz.py` |
 | El modelo se atasca y el turno queda colgado | Tiempo límite de 45 s por trozo: se avisa y la conversación sigue | `llm.py` |
 | Secretos en GitHub | `.env`, `token.json`, contactos y BD en `.gitignore` | `.gitignore` |
+| Una herramienta nueva se salta la confirmación | Toda acción pasa por una sola puerta que decide por su riesgo; lo que no está en el catálogo no se hace | `politica.py` |
+| Una inyección o un bucle repite una acción sin parar | Límite por herramienta (5 correos por hora, 10 programas por minuto...) | `politica.py` |
+| No saber qué hizo Jarvis, ni si alguien tocó el registro | Registro de cada acción encadenado con SHA-256, verificado al arrancar | `auditoria.py` |
+| Jarvis hace algo que no quieres y no para | *"Para todo"*, botón Detener o Esc | `servidor.py` |
 
 Referencia: OWASP Top 10 para aplicaciones LLM (2025). LLM01 es la inyección de
 prompts y LLM06 la agencia excesiva.

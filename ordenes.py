@@ -15,6 +15,7 @@ Stdlib pura: corre en el CI.
 import re
 from dataclasses import dataclass, field
 
+import auditoria
 import contexto
 import cronometro
 import diario
@@ -113,6 +114,9 @@ def detectar(frase, estado=None):
             return ("contexto", ref)
     if es_deshacer(frase):
         return ("deshacer", None)
+    r = auditoria.preguntan_por_el_registro(frase)
+    if r:
+        return ("registro", r)
     if diario.preguntan_por_el_diario(frase):
         return ("diario", None)
     if perfil.preguntan_por_el_perfil(frase):

@@ -101,6 +101,17 @@ body > *{position:relative;z-index:1}
   background:var(--cian-tenue);margin-right:7px;vertical-align:middle}
 .telemetria span.on::before{background:var(--acento);
   box-shadow:0 0 8px var(--acento)}
+/* El freno: siempre a la vista y en rojo apagado, que no se confunda con
+   un adorno del HUD. Se ilumina al pasar por encima, no antes */
+.detener{
+  font-family:'Barlow Condensed',sans-serif;font-size:11px;
+  letter-spacing:.22em;text-transform:uppercase;cursor:pointer;
+  padding:2px 10px;border-radius:2px;background:transparent;
+  border:1px solid #7a3a3a;color:#c98a8a;
+  transition:border-color .2s,color .2s,background .2s;
+}
+.detener:hover,.detener:focus-visible{border-color:#e06868;color:#ffb0b0;
+  background:rgba(224,104,104,.12)}
 
 /* ---------- núcleo ---------- */
 .nucleo{
@@ -316,7 +327,8 @@ kbd{border:1px solid var(--cian-tenue);border-radius:2px;
   *,*::before,*::after{animation:none!important;transition:none!important}
 }
 @media (max-width:600px){
-  .telemetria{display:none}
+  /* Las luces sobran en el móvil; el freno no */
+  .telemetria span{display:none}
   .registro{height:40vh;padding:16px}
   /* En el móvil el popup ocupa la pantalla: con el teclado abierto no
      queda sitio para adornos, y los botones tienen que ser tocables. */
@@ -345,6 +357,9 @@ kbd{border:1px solid var(--cian-tenue);border-radius:2px;
     <span id="t-oido">Oído</span>
     <span id="t-modelo">Modelo</span>
     <span id="t-voz">Voz</span>
+    <!-- El freno de mano: corta lo que esté haciendo. También con Esc -->
+    <button type="button" class="detener" id="detener"
+            title="Parar todo (Esc)">Detener</button>
   </nav>
 </header>
 
@@ -1030,6 +1045,19 @@ addEventListener('keydown', e => {
   if (e.code === 'Space' && !e.repeat && !escribiendo) {
     e.preventDefault(); alternar();
   }
+  if (e.key === 'Escape' && !e.repeat) detener();
+});
+
+/* El freno de mano: corta lo que esté haciendo Jarvis, sea lo que sea */
+function detener() {
+  if (!sock || sock.readyState !== WebSocket.OPEN) return;
+  callarVoz();                       // lo que suene en este aparato, ya
+  micArmado = false; preBuffer = [];
+  sock.send(JSON.stringify({cmd: 'detener'}));
+}
+document.getElementById('detener').addEventListener('click', e => {
+  detener();
+  e.currentTarget.blur();            // que el espacio no lo vuelva a pulsar
 });
 document.querySelector('.nucleo').addEventListener('click', alternar);
 </script>

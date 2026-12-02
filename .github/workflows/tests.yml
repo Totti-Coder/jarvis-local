@@ -62,6 +62,9 @@ jobs:
       - name: Música y vídeos — qué se pide, dónde, y qué se abre
         run: python test_multimedia.py
 
+      - name: Política y registro — qué se hace, qué se pregunta, qué se frena
+        run: python test_politica.py
+
       - name: Borrar por fecha, sin llevarse la agenda entera
         run: python test_borrar_fecha.py
 

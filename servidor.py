@@ -33,6 +33,7 @@ from fastapi.staticfiles import StaticFiles
 import buscar
 import calendario
 import correo
+import auditoria
 import aviso_escritorio
 import contexto
 import cronometro
@@ -45,6 +46,7 @@ import multimedia
 import ordenes
 import papelera
 import perfil
+import politica
 import respaldo
 import rutinas
 import temporizador
@@ -72,6 +74,13 @@ horas.preparar()
 papelera.preparar()
 # Lo que Jarvis no entiende se apunta para poder arreglarlo (ver diario.py)
 diario.preparar()
+# El registro de todo lo que hace (ver auditoria.py). Si al arrancar la
+# cadena no cuadra, se dice: alguien ha tocado la base de datos
+auditoria.preparar()
+auditoria.limpiar()
+_ok, _donde = auditoria.verificar()
+if not _ok:
+    print(f"  AVISO: el registro de acciones no cuadra desde la entrada {_donde}")
 # Los pocos datos que Jarvis USA (ciudad, nombre, horario) van aparte de las
 # frases sueltas, y lo que ya se contara antes se rescata una vez
 perfil.preparar()
@@ -536,6 +545,9 @@ class Conversacion:
                 if mensaje.get("cmd") == "crono":
                     await self.boton_cronometro(mensaje)
                     continue
+                if mensaje.get("cmd") == "detener":
+                    await self.detener_todo()
+                    continue
                 if mensaje.get("cmd") != "alternar":
                     continue
 
@@ -608,6 +620,10 @@ class Conversacion:
                     # Callarle ya es la acción: esa pulsación no graba nada más.
                     if tarea_cmd.result() is FIN:
                         break
+                    # El botón Detener a mitad de turno: además de cortar el
+                    # turno (una rutina a medias se queda ahí), el freno entero
+                    if isinstance(llegado, dict) and llegado.get("cmd") == "detener":
+                        await self.detener_todo()
                 else:
                     tarea_cmd.cancel()
                     try:
@@ -815,7 +831,11 @@ class Conversacion:
             return
 
         print(f"[correo] enviado desde el popup -> {destino}")
-        ok, frase = await asyncio.to_thread(correo.enviar, destino, asunto, cuerpo)
+        # Pulsar "Enviar" en el popup, con el correo delante, ES la confirmación
+        hecho, r = await self._accion(
+            "enviar_correo", {"destinatario": destino, "asunto": asunto, "mensaje": cuerpo},
+            lambda: correo.enviar(destino, asunto, cuerpo), origen="boton", confirmado=True)
+        ok, frase = r if hecho else (False, r)
         if not ok:
             dejar_abierto()
             await self.enviar(tipo="borrador_error", texto=frase)
@@ -870,6 +890,12 @@ class Conversacion:
           5. Y si no hubo herramienta, se conversa.
         """
         await self.enviar(tipo="estado", valor="pensando")
+
+        # "Para todo" va antes que nada, también antes de una pregunta en el
+        # aire: es el freno de mano, no una respuesta a "¿lo mando?"
+        if politica.es_parar_todo(pregunta):
+            await self.detener_todo(pregunta)
+            return
 
         if self.pendiente["tipo"]:
             await self._resolver_pendiente(pregunta)
@@ -952,6 +978,18 @@ class Conversacion:
 
     async def _ejecutar_orden(self, tipo, dato, pregunta, conocidos):
         """Hace la orden que ordenes.detectar ha reconocido."""
+        # Las órdenes fijas no pasan por el modelo, pero sí por el registro:
+        # "¿quién pausó el cronómetro?" también tiene que tener respuesta
+        detalle = dato["nombre"] if isinstance(dato, dict) and "nombre" in dato else dato
+        await asyncio.to_thread(auditoria.apuntar, f"orden:{tipo}",
+                                {"dato": repr(detalle)}, "permitir", "", "",
+                                "voz", pregunta)
+        if tipo == "registro":
+            frase = await asyncio.to_thread(
+                auditoria.frase_verificacion if dato == "verificar"
+                else auditoria.frase_resumen)
+            await self.decir_turno(frase, "registro", pregunta)
+            return
         if tipo == "parciales":
             # Se hace lo que se entiende, se dice, y la otra mitad de la
             # frase se atiende como si se hubiera dicho sola
@@ -1095,7 +1133,12 @@ class Conversacion:
         if not es_afirmacion(pregunta):
             await self.decir_turno("Vale, la dejo.", None, pregunta)
             return
-        ok = await asyncio.to_thread(horas.borrar_sesion, id_)
+        hecho, ok = await self._accion("borrar_sesion", {"id": id_},
+                                       lambda: horas.borrar_sesion(id_), pregunta,
+                                       confirmado=True)
+        if not hecho:
+            await self.decir_turno(ok, None, pregunta)
+            return
         print(f"[horas] sesión {id_} borrada: {ok}")
         await self.enviar_horas()
         await self.decir_turno("Borrada." if ok else "Ya no estaba.", "horas", pregunta)
@@ -1185,21 +1228,30 @@ class Conversacion:
         for i, (tipo, valor) in enumerate(rutina["pasos"]):
             antes = len(fallos)
             try:
+                # Abrir, cerrar y lanzar pasan por la política como cualquier
+                # otra acción, con origen "rutina": quedan en el registro y
+                # cuentan para los límites
                 if tipo == "abrir":
-                    r = await asyncio.to_thread(sistema.abrir_programa, valor)
-                    if not r.startswith("Abriendo"):
+                    hecho, r = await self._accion(
+                        "abrir_programa", {"programa": valor},
+                        lambda v=valor: sistema.abrir_programa(v), pregunta, "rutina")
+                    if not hecho or not r.startswith("Abriendo"):
                         fallos.append(f"abrir {valor}")
                 elif tipo == "cerrar":
                     # Si ya estaba cerrado, mejor: no es un fallo. Pero si
                     # Windows se niega a cerrarlo, sí: antes salía ✓ en el
                     # panel con el juego todavía abierto
-                    r = await asyncio.to_thread(sistema.cerrar_programa, valor)
-                    if r.startswith(("No he podido", "No voy a")):
+                    hecho, r = await self._accion(
+                        "cerrar_programa", {"programa": valor},
+                        lambda v=valor: sistema.cerrar_programa(v), pregunta, "rutina")
+                    if not hecho or r.startswith(("No he podido", "No voy a")):
                         fallos.append(f"cerrar {valor}")
                 elif tipo == "atajo":
-                    r = await asyncio.to_thread(sistema.ejecutar_atajo, valor)
-                    if r.startswith(("No conozco", "No encuentro", "No he podido",
-                                     "No tienes")):
+                    hecho, r = await self._accion(
+                        "ejecutar_atajo", {"nombre": valor},
+                        lambda v=valor: sistema.ejecutar_atajo(v), pregunta, "rutina")
+                    if not hecho or r.startswith(("No conozco", "No encuentro",
+                                                  "No he podido", "No tienes")):
                         fallos.append(f"lanzar {valor}")
                 elif tipo == "cronometro":
                     if valor not in cronometro.ACCIONES:
@@ -1335,10 +1387,72 @@ class Conversacion:
         elif tipo == "borrar_sesion":
             await self._borrar_sesion(datos, pregunta)
 
+    async def _accion(self, herramienta, args, funcion, pregunta="",
+                      origen="voz", confirmado=False):
+        """Una acción que hace el servidor directamente, por la política.
+
+        Devuelve (True, resultado) si se hizo, o (False, frase que decir)
+        si la política la frenó. Todas las acciones con efecto pasan por
+        aquí o por router.ejecutar: no hay otra puerta (ver politica.py).
+        """
+        try:
+            r = await asyncio.to_thread(politica.ejecutar, herramienta, args, funcion,
+                                        origen, pregunta or "", confirmado)
+            return True, r
+        except politica.Denegado as e:
+            return False, politica.frase_denegado(e)
+        except politica.Confirmar as e:
+            return False, f"Eso necesita tu confirmación: {e}."
+
+    async def detener_todo(self, pregunta=None):
+        """El freno de mano: "para todo", el botón Detener o la tecla Esc.
+
+        Corta lo que esté en marcha y deja a Jarvis en reposo: la grabación
+        a medias se tira, la pregunta en el aire se olvida (un "sí" despistado
+        ya no puede mandar el correo), el temporizador se cancela y la voz
+        calla. El turno que estuviera pensando o haciendo una rutina ya lo ha
+        cortado quien llama, igual que al interrumpir con el micro.
+
+        No toca lo que ya está hecho: no reabre lo cerrado ni borra tareas.
+        Para eso está "deshazlo".
+        """
+        hecho = []
+        cortar_voz()
+        await self.enviar(tipo="voz_corta")
+        if self.grabando:
+            self.grabando = False
+            for t in (self.tarea_medidor, self.tarea_parciales, self.tarea_limite,
+                      self.tarea_silencio):
+                if t:
+                    t.cancel()
+            self.micro.parar()
+            await self.enviar(tipo="descartar")
+            hecho.append("grabación descartada")
+        if self.pendiente["tipo"]:
+            if self.pendiente["tipo"] in ("correo", "correo_paso"):
+                await self.enviar(tipo="borrador_cerrar")
+            self.pendiente["tipo"], self.pendiente["datos"] = None, None
+            hecho.append("pregunta pendiente descartada")
+        if self.temporizador:
+            await cancelar_temporizador()
+            await self.enviar_temporizador()
+            hecho.append("temporizador cancelado")
+        permitir_voz()
+
+        frase = ("Parado: " + ", ".join(hecho) + "." if hecho
+                 else "Parado. No había nada en marcha.")
+        await asyncio.to_thread(auditoria.apuntar, "parar_todo", {"hecho": ", ".join(hecho)},
+                                "permitir", "", frase, "voz" if pregunta else "boton",
+                                pregunta or "")
+        print(f"[freno] {frase}")
+        await self.decir_turno(frase, "freno", pregunta)
+
     async def _confirmar_apagado(self, accion, pregunta):
         if es_afirmacion(pregunta):
             print(f"[sistema] confirmado: {accion}")
-            resultado = await asyncio.to_thread(sistema.ejecutar_accion, accion)
+            _, resultado = await self._accion(
+                "control_sistema", {"accion": accion},
+                lambda: sistema.ejecutar_accion(accion), pregunta, confirmado=True)
             await self.decir_turno(resultado, "control sistema", pregunta)
             return
         print(f"[sistema] NO confirmado: {accion} descartado")
@@ -1355,7 +1469,9 @@ class Conversacion:
         # pregunta y el "si" el usuario ha podido apuntar otra cosa.
         filas = await asyncio.to_thread(memoria.tareas_del_grupo, grupo)
         print(f"[agenda] confirmado: quito {len(filas)} ({grupo})")
-        resultado = await asyncio.to_thread(memoria.completar_varias, filas)
+        _, resultado = await self._accion(
+            "completar_tarea", {"texto": f"grupo {grupo}", "cuantas": len(filas)},
+            lambda: memoria.completar_varias(filas), pregunta, confirmado=True)
         await self.decir_turno(resultado, "completar tarea", pregunta)
 
     async def _seguir_correo(self, datos, pregunta):
@@ -1420,8 +1536,12 @@ class Conversacion:
             return
 
         print(f"[correo] confirmado por voz -> {datos['email']}")
-        ok, frase = await asyncio.to_thread(
-            correo.enviar, datos["email"], datos["asunto"], datos["mensaje"])
+        hecho, r = await self._accion(
+            "enviar_correo", {"destinatario": datos["email"], "asunto": datos["asunto"],
+                              "mensaje": datos["mensaje"]},
+            lambda: correo.enviar(datos["email"], datos["asunto"], datos["mensaje"]),
+            pregunta, confirmado=True)
+        ok, frase = r if hecho else (False, r)
         await self.enviar(tipo="borrador_cerrar")
         await self.decir_turno(frase, "correo", pregunta)
 
@@ -1617,11 +1737,18 @@ class Conversacion:
 
         filas = await asyncio.to_thread(memoria.tareas_por_ids, datos["propias"])
         if filas:
-            await asyncio.to_thread(memoria.completar_varias, filas)
+            hecho, r = await self._accion(
+                "completar_tarea", {"texto": "lo de un día", "cuantas": len(filas)},
+                lambda: memoria.completar_varias(filas), pregunta, confirmado=True)
+            if not hecho:
+                await self.decir_turno(r, None, pregunta)
+                return
         borrados = 0
         if datos["fuera"]:
-            borrados = await asyncio.to_thread(calendario.borrar_varios,
-                                               datos["fuera"])
+            hecho, r = await self._accion(
+                "borrar_eventos", {"cuantos": len(datos["fuera"])},
+                lambda: calendario.borrar_varios(datos["fuera"]), pregunta, confirmado=True)
+            borrados = r if hecho else 0
 
         pedidas = len(datos["propias"]) + len(datos["fuera"])
         hechas = len(filas) + borrados
@@ -1677,15 +1804,24 @@ class Conversacion:
             print(f"[calendar] NO confirmado: {len(eventos)} eventos intactos")
             await self.decir_turno("Vale, los dejo.", "agenda", pregunta)
             return
-        hechos, borrados = 0, []
-        for evento in eventos:
-            identificador = evento["id"] if isinstance(evento, dict) else evento
-            if await asyncio.to_thread(calendario.borrar_evento, identificador):
-                hechos += 1
-                if isinstance(evento, dict):
-                    borrados.append(evento)
-        if borrados:
-            await asyncio.to_thread(papelera.apuntar_eventos, borrados)
+        def borrar_todos():
+            hechos, borrados = 0, []
+            for evento in eventos:
+                identificador = evento["id"] if isinstance(evento, dict) else evento
+                if calendario.borrar_evento(identificador):
+                    hechos += 1
+                    if isinstance(evento, dict):
+                        borrados.append(evento)
+            if borrados:
+                papelera.apuntar_eventos(borrados)
+            return hechos
+
+        hecho, r = await self._accion("borrar_eventos", {"cuantos": len(eventos)},
+                                      borrar_todos, pregunta, confirmado=True)
+        if not hecho:
+            await self.decir_turno(r, None, pregunta)
+            return
+        hechos = r
         print(f"[calendar] borrados {hechos} de {len(eventos)}")
         if hechos == 1:
             frase = "Hecho, lo he quitado del calendario."
@@ -1757,7 +1893,7 @@ class Conversacion:
         se le pasa al modelo para que lo reformule: se diria igual de bien y
         podria cambiar una hora o una fecha por el camino.
         """
-        resultado = await asyncio.to_thread(ejecutar, nombre, args)
+        resultado = await asyncio.to_thread(ejecutar, nombre, args, pregunta)
         if not resultado:
             return False              # si falla, se sigue como conversación
 

@@ -550,6 +550,9 @@ Jarvis acaba teniendo acceso a tu calendario, tu correo y tu ordenador.
 | 📇 **Direcciones tecleadas** | Whisper oyó `"Pablojeroza2000arrobajemail.com"`. Un correo mal enviado no se recupera |
 | 👀 **Nada irreversible sin verlo** | Apagar, reiniciar y enviar se confirman antes |
 | ↩️ **Y si aun así te equivocas** | *"Deshazlo"* devuelve lo borrado 30 días, recreando hasta el evento de Calendar |
+| 🚦 **Una sola puerta para actuar** | Toda acción pasa por la política: según su riesgo se hace, se pregunta o no se hace. Lo que llega de una web o un correo nunca se ejecuta |
+| 📜 **Registro de todo lo que hace** | Encadenado con SHA-256: si alguien cambia una línea, se nota. *"¿Qué acciones has hecho hoy?"* |
+| 🛑 **Freno de mano** | *"Para todo"*, botón Detener o Esc: corta lo que esté haciendo |
 | 🧱 **Lista blanca** | Nunca ejecuta un comando salido de tu voz |
 | 💉 **Barrera de inyección** | Web y correo van al modelo **sin herramientas** |
 | 🚫 **No lee tu red local** | Al abrir páginas de una búsqueda: nada de `127.0.0.1`, IPs privadas ni puertos raros, ni saltando por redirecciones |
@@ -592,6 +595,8 @@ url_segura.py   Qué URLs puede abrir: nada de tu red local (SSRF)
 respaldo.py     Copia diaria de la base de datos, 7 días
 estado.py       Cronómetro y temporizador del servidor, guardados
 papelera.py     Deshacer lo borrado: 30 días, y recrea en Calendar
+politica.py     La puerta de toda acción: riesgo, origen y límites
+auditoria.py    Registro de lo que hace, encadenado y verificable
 diario.py       Apunta lo que no entendió, para convertirlo en tests
 perfil.py       Ciudad, nombre y horario: lo que Jarvis sí usa
 contexto.py     Seguir el hilo: "bórralo", "cámbialo a las 6"
@@ -664,6 +669,9 @@ index.html      Interfaz + popup del correo (Three.js)
 ├── test_diario.py          # Apuntar lo no entendido        (35 casos)
 ├── test_perfil.py          # Ciudad, nombre y horario       (47 casos)
 ├── test_contexto.py        # Seguir el hilo                 (41 casos)
+├── test_multimedia.py      # Música y vídeos                (76 casos)
+├── test_politica.py        # Política y registro            (44 casos)
+├── test_freno.py           # "Para todo", con el servidor   (13 casos)
 ├── test_cadena.py          # Las cuatro etapas de una vez
 │
 │   # TUYO: nada de esto se sube (.gitignore)
