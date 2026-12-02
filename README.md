@@ -556,7 +556,7 @@ Jarvis acaba teniendo acceso a tu calendario, tu correo y tu ordenador.
 | 👀 **Nada irreversible sin verlo** | Apagar, reiniciar y enviar se confirman antes |
 | ↩️ **Y si aun así te equivocas** | *"Deshazlo"* devuelve lo borrado 30 días, recreando hasta el evento de Calendar |
 | 🚦 **Una sola puerta para actuar** | Toda acción pasa por la política: según su riesgo se hace, se pregunta o no se hace. Lo que llega de una web o un correo nunca se ejecuta |
-| 📜 **Registro de todo lo que hace** | Encadenado con SHA-256: si alguien cambia una línea, se nota. *"¿Qué acciones has hecho hoy?"* |
+| 📜 **Registro de todo lo que hace** | Firmado con una clave guardada en DPAPI: si alguien cambia una línea, o lo rehace entero, se nota. *"¿Qué acciones has hecho hoy?"* |
 | 🎙️ **Solo tu voz para lo irreversible** | Opcional: *"aprende mi voz"* y antes de apagar o enviar comprueba que eres tú. Huella cifrada con DPAPI, nunca el audio |
 | 🛑 **Freno de mano** | *"Para todo"*, botón Detener o Esc: corta lo que esté haciendo |
 | 🧱 **Lista blanca** | Nunca ejecuta un comando salido de tu voz |
@@ -565,7 +565,8 @@ Jarvis acaba teniendo acceso a tu calendario, tu correo y tu ordenador.
 | 💾 **Copia diaria** | De la base de datos, siete días, al arrancar |
 | 📦 **Dependencias fijadas y auditadas** | Las 11 con versión exacta, y `pip-audit` en cada push |
 | ⏱️ **El modelo no cuelga el turno** | Límite de 45 s: un Ollama atascado se convierte en una frase, no en un reinicio |
-| 🙈 **Secretos fuera de git** | `.env`, `token.json`, `contactos.json`, `atajos.json` y la BD |
+| 🔐 **Secretos cifrados** | El permiso de Google, la huella de tu voz y la clave del registro, con DPAPI: copiar los ficheros a otro equipo no sirve |
+| 🙈 **Secretos fuera de git** | `.env`, `token.cifrado`, `contactos.json`, `atajos.json` y la BD |
 
 | 🛡️ **Ninguna web te lo controla** | `Origin` + `Host` en lista blanca: ni webs maliciosas ni *DNS rebinding* |
 | 🔢 **PIN en `--red`** | Cambia en cada arranque; se bloquea tras 5 fallos |
@@ -604,6 +605,7 @@ papelera.py     Deshacer lo borrado: 30 días, y recrea en Calendar
 politica.py     La puerta de toda acción: riesgo, origen y límites
 planificador.py Varias órdenes en una frase: troceo y plan de pasos
 voz_propia.py   Reconocer tu voz antes de lo irreversible
+secreto.py      Secretos cifrados con DPAPI: token, voz, clave del registro
 auditoria.py    Registro de lo que hace, encadenado y verificable
 diario.py       Apunta lo que no entendió, para convertirlo en tests
 perfil.py       Ciudad, nombre y horario: lo que Jarvis sí usa
@@ -681,11 +683,12 @@ index.html      Interfaz + popup del correo (Three.js)
 ├── test_politica.py        # Política y registro            (44 casos)
 ├── test_planificador.py    # Varias órdenes en una frase    (26 casos)
 ├── test_voz_propia.py      # Tu voz, con el modelo real     (31 casos)
+├── test_secreto.py         # Token cifrado, registro firmado (15 casos)
 ├── test_freno.py           # Freno, planes y voz, servidor  (28 casos)
 ├── test_cadena.py          # Las cuatro etapas de una vez
 │
 │   # TUYO: nada de esto se sube (.gitignore)
-├── voces/  ·  .env  ·  token.json
+├── voces/  ·  modelos/  ·  .env  ·  token.cifrado
 └── contactos.json  ·  atajos.json  ·  asistente.db
 ```
 
@@ -726,7 +729,8 @@ SILENCIO_CORTE_S  = 1.8                      # silencio que da por terminado
 | ✅ Rutinas por voz (lista cerrada de pasos) | |
 | ✅ Temporizador y pomodoros | |
 | ✅ El tiempo sin clave de API (Open-Meteo) | |
-| ✅ Blindaje del WebSocket ([seguridad](docs/seguridad.md)) | ⬜ Cifrar `token.json` con DPAPI |
+| ✅ Blindaje del WebSocket ([seguridad](docs/seguridad.md)) | |
+| ✅ Permiso de Google cifrado con DPAPI | |
 
 ---
 

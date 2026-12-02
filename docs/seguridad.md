@@ -121,8 +121,11 @@ SHA-256 de la anterior, así que cambiar o borrar una rompe la cadena y
 El cuerpo de los correos no se guarda, solo cuánto medía. Se conserva 180
 días y se le puede preguntar: *"¿qué acciones has hecho hoy?"*.
 
-Lo que no cubre: quien tenga acceso a tu disco puede reescribir la cadena
-entera. Firmarla con una clave guardada en DPAPI es el siguiente paso.
+Además va **firmado**: cada huella es un HMAC-SHA256 con una clave
+aleatoria guardada cifrada con DPAPI. Sin la clave, quien tenga tu disco no
+puede rehacer la cadena entera para que cuadre (comprobado en
+`test_secreto.py`). Un registro de antes se comprueba y, solo si está
+entero, se firma una vez; si alguien lo tocó, no se le da por bueno.
 
 **3. El freno de mano.** *"Para todo"*, *"detente"*, *"alto"*, el botón
 **Detener** de la barra o la tecla **Esc**. Corta lo que esté haciendo,
@@ -197,7 +200,7 @@ ya tiene grabaciones tuyas y acceso a tu micrófono.
 | El modelo ejecuta comandos | Nunca. Solo programas de una lista blanca o instalados en el menú Inicio, lanzados sin concatenar texto | `sistema.py` |
 | Una rutina encadena algo peligroso | Sus pasos son de una lista cerrada (abrir, cerrar, atajo, cronómetro, horas), nunca un comando. Un atajo que pide confirmación no puede ir en una rutina | `rutinas.py` |
 | Inyección de fórmulas en el CSV de horas | Una celda que empieza por `=` `+` `-` `@` se neutraliza antes de escribirla | `horas.py` |
-| Robo de la cuenta de Google | Permisos mínimos: Gmail puede leer y redactar pero **no borrar**; Calendar solo eventos | `correo.py`, `calendario.py` |
+| Robo de la cuenta de Google | Permisos mínimos: Gmail puede leer y redactar pero **no borrar**; Calendar solo eventos. El permiso se guarda **cifrado con DPAPI** (`token.cifrado`): copiar el fichero no sirve | `correo.py`, `calendario.py`, `secreto.py` |
 | **Leer una URL que apunta a tu red (SSRF)** | Las URLs vienen del buscador, no del usuario. Se bloquean `127.0.0.1`, las IPs privadas, los puertos que no sean 80/443 y los esquemas raros, y se revisa cada redirección | `url_segura.py` |
 | Borrar algo por error (un "sí" de más, una frase mal oída) | Papelera de 30 días: `deshazlo` devuelve tareas, eventos de Calendar (recreándolos) y sesiones de horas | `papelera.py` |
 | Perder la base de datos (tareas, horas facturables) | Copia diaria al arrancar, con la API de SQLite, rotando siete días | `respaldo.py` |
@@ -207,7 +210,7 @@ ya tiene grabaciones tuyas y acceso a tu micrófono.
 | Secretos en GitHub | `.env`, `token.json`, contactos y BD en `.gitignore` | `.gitignore` |
 | Una herramienta nueva se salta la confirmación | Toda acción pasa por una sola puerta que decide por su riesgo; lo que no está en el catálogo no se hace | `politica.py` |
 | Una inyección o un bucle repite una acción sin parar | Límite por herramienta (5 correos por hora, 10 programas por minuto...) | `politica.py` |
-| No saber qué hizo Jarvis, ni si alguien tocó el registro | Registro de cada acción encadenado con SHA-256, verificado al arrancar | `auditoria.py` |
+| No saber qué hizo Jarvis, ni si alguien tocó el registro | Registro de cada acción firmado con HMAC (clave en DPAPI) y encadenado, verificado al arrancar | `auditoria.py`, `secreto.py` |
 | Jarvis hace algo que no quieres y no para | *"Para todo"*, botón Detener o Esc | `servidor.py` |
 | Otra voz (la tele, una visita) pide algo irreversible y dice "sí" | Si has enseñado tu voz, se compara con la de la petición y el "sí"; si no es la tuya, no se hace | `voz_propia.py`, `politica.py` |
 
@@ -221,8 +224,12 @@ prompts y LLM06 la agencia excesiva.
 - **Malware ya instalado en tu PC.** Puede falsificar cualquier cabecera y
   leer cualquier fichero. Contra eso no hay defensa desde dentro de la
   aplicación, y fingir lo contrario sería peor.
-- **`token.json` en claro en el disco.** Es el siguiente paso: cifrarlo con
-  DPAPI (el almacén de credenciales de Windows).
+- **Un programa que corra con tu usuario y en tu sesión.** Los secretos
+  (el permiso de Google, la huella de tu voz, la clave del registro) van
+  cifrados con DPAPI: copiar los ficheros a otro equipo o leerlos desde
+  otra cuenta no sirve. Pero DPAPI se los da a cualquier programa de tu
+  sesión abierta, igual que a Jarvis. Es el límite de todo cifrado en
+  reposo.
 - **El certificado de `--red` es autofirmado.** El móvil avisa la primera
   vez. Sin un dominio público no hay otra forma para una IP privada.
 - **El PIN viaja en la URL del WebSocket**, cifrado por TLS en `--red`. El

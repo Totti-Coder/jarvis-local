@@ -26,11 +26,23 @@ A PRUEBA DE RETOQUES
 Cada entrada lleva la huella (SHA-256) de la anterior. Si alguien borra o
 cambia una línea, la cadena se rompe en ese punto y verificar() lo dice.
 
-Lo que NO cubre, y conviene saberlo: alguien con acceso a tu disco puede
-reescribir la cadena entera desde cero. Contra eso haría falta firmar con
-una clave guardada fuera de la base (DPAPI de Windows), que es el
-siguiente paso. Esto detecta el retoque parcial, el borrado de unas
-líneas y la corrupción, que es lo que se ve en la práctica.
+FIRMADO, NO SOLO ENCADENADO
+
+Una cadena de huellas sola tiene un agujero: quien tenga tu disco puede
+reescribirla ENTERA, recalculando todas las huellas, y cuadraría. Por eso
+cada huella es una firma HMAC-SHA256 con una clave aleatoria que se guarda
+cifrada con DPAPI (ver secreto.py). Sin tu sesión de Windows no hay clave,
+y sin clave no se puede firmar una línea que pase la verificación.
+
+Un registro de antes de la firma se comprueba con la cadena antigua y, si
+está entero, se vuelve a firmar con la clave una vez. Si no lo está, no
+se firma: firmarlo sería dar por bueno lo que alguien tocó.
+
+Fuera de Windows (el CI) no hay DPAPI: se usa la cadena sin clave, que
+detecta el retoque parcial y la corrupción, pero no la reescritura entera.
+
+Lo que sigue sin cubrir: un programa que corra con tu usuario y en tu
+sesión puede pedir la clave a Windows igual que Jarvis.
 
 Se guarda en tu base de datos, 180 días. No sale del equipo.
 
@@ -43,11 +55,13 @@ Uso por consola:
 """
 
 import hashlib
+import hmac
 import json
 import sys
 from datetime import datetime, timedelta
 
 import memoria
+import secreto
 
 DIAS = 180
 MAX_TEXTO = 80          # lo que se guarda de cada argumento de texto
@@ -77,7 +91,59 @@ def preparar():
         con.execute("""CREATE TABLE IF NOT EXISTS auditoria_ancla (
             id INTEGER PRIMARY KEY CHECK (id = 1),
             huella TEXT NOT NULL)""")
+        # Con qué se firma: "hmac" (con la clave de DPAPI) o "sha256" (sin)
+        con.execute("""CREATE TABLE IF NOT EXISTS auditoria_meta (
+            clave TEXT PRIMARY KEY,
+            valor TEXT NOT NULL)""")
     _preparadas.add(str(memoria.BASE))
+    _firmar_si_falta()
+
+
+def _clave():
+    try:
+        return secreto.clave("registro")
+    except Exception as e:
+        print(f"[auditoria] no se pudo leer la clave del registro: {e}")
+        return None
+
+
+def _modo(con):
+    f = con.execute("SELECT valor FROM auditoria_meta WHERE clave = 'firma'").fetchone()
+    return f[0] if f else None
+
+
+def _firmar_si_falta():
+    """La primera vez con clave: se comprueba la cadena antigua y, si está
+    entera, se vuelve a firmar con la clave. Si no lo está, se deja como
+    está y se avisa: firmarla daría por bueno lo que alguien tocó."""
+    clave = _clave()
+    if clave is None:
+        return
+    with memoria._conectar() as con:
+        if _modo(con) == "hmac":
+            return
+        filas = con.execute(
+            "SELECT id, cuando, origen, frase, herramienta, args, decision, motivo, "
+            "resultado, previa, huella FROM auditoria ORDER BY id").fetchall()
+        a = con.execute("SELECT huella FROM auditoria_ancla WHERE id = 1").fetchone()
+        ancla = a[0] if a else ""
+        esperada = ancla
+        for f in filas:
+            if f[9] != esperada or _huella(f[9], list(f[1:9])) != f[10]:
+                print(f"[auditoria] AVISO: el registro antiguo no cuadra desde la "
+                      f"entrada {f[0]}; no se firma con la clave")
+                return
+            esperada = f[10]
+        previa = ancla
+        for f in filas:
+            nueva = _huella(previa, list(f[1:9]), clave)
+            con.execute("UPDATE auditoria SET previa = ?, huella = ? WHERE id = ?",
+                        (previa, nueva, f[0]))
+            previa = nueva
+        con.execute("INSERT INTO auditoria_meta (clave, valor) VALUES ('firma', 'hmac') "
+                    "ON CONFLICT(clave) DO UPDATE SET valor = excluded.valor")
+    if filas:
+        print(f"[auditoria] registro firmado con la clave: {len(filas)} entradas")
 
 
 def _asegurar():
@@ -102,9 +168,12 @@ def limpiar_args(args):
     return {k: _recortar(v, k) for k, v in (args or {}).items()}
 
 
-def _huella(previa, campos):
-    crudo = json.dumps([previa, *campos], ensure_ascii=False, sort_keys=True)
-    return hashlib.sha256(crudo.encode("utf-8")).hexdigest()
+def _huella(previa, campos, clave=None):
+    """Con clave, firma HMAC-SHA256; sin ella, huella SHA-256 a secas."""
+    crudo = json.dumps([previa, *campos], ensure_ascii=False, sort_keys=True).encode("utf-8")
+    if clave:
+        return hmac.new(clave, crudo, hashlib.sha256).hexdigest()
+    return hashlib.sha256(crudo).hexdigest()
 
 
 def apuntar(herramienta, args=None, decision="permitir", motivo="", resultado="",
@@ -122,6 +191,7 @@ def apuntar(herramienta, args=None, decision="permitir", motivo="", resultado=""
             # Leer la última huella y escribir la nueva tiene que ser una
             # sola operación: con dos pestañas a la vez, la cadena se bifurcaría
             con.execute("BEGIN IMMEDIATE")
+            clave = _clave() if _modo(con) == "hmac" else None
             f = con.execute("SELECT huella FROM auditoria ORDER BY id DESC LIMIT 1").fetchone()
             if f:
                 previa = f[0]
@@ -132,7 +202,7 @@ def apuntar(herramienta, args=None, decision="permitir", motivo="", resultado=""
                 "INSERT INTO auditoria (cuando, origen, frase, herramienta, args, "
                 "decision, motivo, resultado, previa, huella) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                (*campos, previa, _huella(previa, campos)))
+                (*campos, previa, _huella(previa, campos, clave)))
         return True
     except Exception as e:
         print(f"[auditoria] no se pudo apuntar {herramienta}: {e}")
@@ -144,14 +214,20 @@ def verificar():
     entrada que no cuadra."""
     _asegurar()
     with memoria._conectar() as con:
+        firmado = _modo(con) == "hmac"
         a = con.execute("SELECT huella FROM auditoria_ancla WHERE id = 1").fetchone()
         esperada = a[0] if a else ""
         filas = con.execute(
             "SELECT id, cuando, origen, frase, herramienta, args, decision, motivo, "
             "resultado, previa, huella FROM auditoria ORDER BY id").fetchall()
+    clave = _clave() if firmado else None
+    if firmado and clave is None:
+        # Firmado, pero aquí no se puede leer la clave (otro usuario u otro
+        # equipo): no se puede dar por bueno
+        return False, filas[0][0] if filas else 0
     for f in filas:
         campos = list(f[1:9])
-        if f[9] != esperada or _huella(f[9], campos) != f[10]:
+        if f[9] != esperada or _huella(f[9], campos, clave) != f[10]:
             return False, f[0]
         esperada = f[10]
     return True, len(filas)

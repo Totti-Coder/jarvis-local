@@ -71,6 +71,9 @@ jobs:
       - name: Tu voz antes de lo irreversible — lógica y política
         run: python test_voz_propia.py
 
+      - name: Secretos — permiso de Google cifrado y registro firmado
+        run: python test_secreto.py
+
       - name: Borrar por fecha, sin llevarse la agenda entera
         run: python test_borrar_fecha.py
 

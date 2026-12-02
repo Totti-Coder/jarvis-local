@@ -113,15 +113,14 @@ print("\nTOKEN COMPARTIDO (calendario y correo no deben pisarse)")
 import json as _json
 from pathlib import Path
 
-_token = Path(__file__).parent / "token.json"
-if not _token.exists():
-    print("  --  sin token.json todavía, no se puede probar")
+import calendario
+if calendario.leer_token() is None:
+    print("  --  sin permiso de Google todavía, no se puede probar")
 else:
-    antes = set(_json.loads(_token.read_text(encoding="utf-8")).get("scopes") or [])
-    import calendario
+    antes = set(calendario.leer_token().get("scopes") or [])
     calendario.conectar()
     correo.conectar()
-    despues = set(_json.loads(_token.read_text(encoding="utf-8")).get("scopes") or [])
+    despues = set(calendario.leer_token().get("scopes") or [])
     comprueba("conectar no quita permisos", sorted(despues), sorted(antes))
 
 print("\n" + "=" * 70)

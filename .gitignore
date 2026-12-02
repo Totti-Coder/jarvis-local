@@ -2,6 +2,8 @@
 .env
 credentials.json
 token.json
+# el mismo permiso, cifrado con DPAPI (ver secreto.py)
+token.cifrado
 # la agenda lleva correos de otras personas
 contactos.json
 # tus atajos pueden llevar rutas privadas

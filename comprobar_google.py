@@ -41,8 +41,8 @@ if problemas:
     sys.exit(1)
 
 print("Las credenciales tienen buena pinta.")
-print(f"Token de acceso: {'ya concedido' if calendario.TOKEN.exists() else 'falta'}")
-if not calendario.TOKEN.exists():
+print(f"Token de acceso: {'ya concedido' if calendario.hay_token() else 'falta'}")
+if not calendario.hay_token():
     print("\nSiguiente paso:  python calendario.py")
 else:
     print(f"\nEstado: {calendario.estado()}")

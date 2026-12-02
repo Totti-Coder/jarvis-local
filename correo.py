@@ -203,11 +203,8 @@ def _conectar(calendario, interactivo):
     # hay que volver a autorizar desde cero.
     cred = None
     concedidos = []
-    if calendario.TOKEN.exists():
-        try:
-            guardado = json.loads(calendario.TOKEN.read_text(encoding="utf-8"))
-        except Exception:
-            guardado = {}
+    guardado = calendario.leer_token()        # cifrado: ver calendario.py
+    if guardado is not None:
         concedidos = list(guardado.get("scopes") or [])
         if set(todos).issubset(set(concedidos)):
             # Se carga con los permisos del fichero, no con "todos": si
@@ -253,11 +250,7 @@ def _conectar(calendario, interactivo):
     # Solo se escribe si algo ha cambiado: reescribir el token en cada
     # arranque es lo que hacia perder permisos entre modulos.
     if renovado:
-        calendario.TOKEN.write_text(cred.to_json(), encoding="utf-8")
-        try:
-            os.chmod(calendario.TOKEN, 0o600)
-        except Exception:
-            pass
+        calendario.guardar_token(cred.to_json())
 
     try:
         _servicio = build("gmail", "v1", credentials=cred, cache_discovery=False)

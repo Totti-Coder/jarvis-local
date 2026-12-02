@@ -57,6 +57,7 @@ from datetime import datetime
 from pathlib import Path
 
 import memoria
+import secreto
 
 AQUI = Path(__file__).parent
 MODELO = AQUI / "modelos" / "wespeaker_en_voxceleb_CAM++.onnx"
@@ -79,26 +80,8 @@ MAX_MUESTRAS = 12        # al pasar, se olvidan las más viejas
 # ---------------------------------------------------------------
 
 
-def _cifrar_dpapi(datos):
-    import win32crypt
-    return win32crypt.CryptProtectData(datos, "jarvis-voz", None, None, None, 0)
-
-
-def _descifrar_dpapi(datos):
-    import win32crypt
-    return win32crypt.CryptUnprotectData(datos, None, None, None, 0)[1]
-
-
-def _hay_dpapi():
-    try:
-        import win32crypt  # noqa: F401
-        return True
-    except Exception:
-        return False
-
-
-cifrar = _cifrar_dpapi if _hay_dpapi() else None
-descifrar = _descifrar_dpapi if _hay_dpapi() else None
+cifrar = secreto.cifrar          # DPAPI, compartido con el token y el registro
+descifrar = secreto.descifrar
 
 
 # ---------------------------------------------------------------

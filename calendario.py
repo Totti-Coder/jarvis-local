@@ -15,7 +15,7 @@ PUESTA EN MARCHA
   4. Copiar .env.example como .env y pegar el client_id y el client_secret
   5. python calendario.py    (abre el navegador una vez para dar permiso)
 
-Ni .env ni token.json deben subirse a git: están en .gitignore.
+Ni .env ni el token (token.cifrado, o token.json fuera de Windows) deben subirse a git: están en .gitignore.
 """
 
 import json
@@ -24,10 +24,83 @@ import time
 from datetime import datetime, timedelta
 from pathlib import Path
 
+import secreto
+
 AQUI = Path(__file__).parent
 ENV = AQUI / ".env"
 CREDENCIALES = AQUI / "credentials.json"      # alternativa al .env
-TOKEN = AQUI / "token.json"
+
+# ---------------------------------------------------------------
+# EL PERMISO DE GOOGLE, CIFRADO
+#
+# token.json es lo que Google te da al conceder el permiso: con él se leen
+# tu Gmail y tu calendario sin saber tu contraseña. Estaba en claro en el
+# disco: bastaba copiar el fichero (una copia de seguridad, una carpeta
+# sincronizada, un pendrive) para tener acceso a tu cuenta.
+#
+# Ahora se guarda cifrado con DPAPI (ver secreto.py) en token.cifrado: sin
+# tu sesión de Windows es ruido. El token.json que hubiera se cifra solo la
+# primera vez y se borra. Fuera de Windows no hay DPAPI y sigue en claro,
+# como antes.
+# ---------------------------------------------------------------
+
+TOKEN_PLANO = AQUI / "token.json"
+TOKEN_CIFRADO = AQUI / "token.cifrado"
+TOKEN = TOKEN_CIFRADO if secreto.disponible() else TOKEN_PLANO
+
+
+def _borrar_plano(ruta):
+    """Machaca el contenido antes de borrarlo: un fichero borrado a secas
+    se puede recuperar del disco con herramientas corrientes."""
+    try:
+        ruta.write_bytes(b"\0" * max(1, ruta.stat().st_size))
+        ruta.unlink()
+    except OSError as e:
+        print(f"[google] no se pudo borrar {ruta.name}: {e}")
+
+
+def migrar_token():
+    """Si queda un token.json en claro y hay DPAPI, lo cifra y lo borra.
+    Devuelve True si migró algo."""
+    if not secreto.disponible() or not TOKEN_PLANO.exists():
+        return False
+    if not TOKEN_CIFRADO.exists():
+        TOKEN_CIFRADO.write_bytes(secreto.cifrar(TOKEN_PLANO.read_bytes()))
+    _borrar_plano(TOKEN_PLANO)
+    print("[google] el permiso de Google ahora se guarda cifrado (token.cifrado)")
+    return True
+
+
+def leer_token():
+    """El permiso guardado, como diccionario, o None si no hay."""
+    migrar_token()
+    if not TOKEN.exists():
+        return None
+    try:
+        crudo = TOKEN.read_bytes()
+        if TOKEN == TOKEN_CIFRADO:
+            crudo = secreto.descifrar(crudo)
+        return json.loads(crudo.decode("utf-8"))
+    except Exception as e:
+        # Otra cuenta de Windows u otro equipo: no se descifra. Se trata
+        # como si no hubiera permiso, y se vuelve a conceder
+        print(f"[google] no se puede leer el permiso guardado: {e}")
+        return None
+
+
+def guardar_token(texto):
+    crudo = texto.encode("utf-8")
+    if TOKEN == TOKEN_CIFRADO:
+        crudo = secreto.cifrar(crudo)
+    TOKEN.write_bytes(crudo)
+    try:
+        os.chmod(TOKEN, 0o600)       # que tampoco lo lea cualquiera
+    except Exception:
+        pass
+
+
+def hay_token():
+    return TOKEN.exists() or TOKEN_PLANO.exists()
 
 
 def leer_env(ruta=ENV):
@@ -109,11 +182,16 @@ REINTENTO_S = 600          # sin internet, a los 10 minutos se prueba otra vez
 
 
 def _huella_token():
-    """Cuando se escribio token.json por ultima vez, o None si no existe."""
-    try:
-        return TOKEN.stat().st_mtime
-    except OSError:
-        return None
+    """Cuando se escribio el permiso por ultima vez, o None si no existe.
+    Se miran los dos ficheros: volver a dar el permiso puede dejar uno
+    nuevo en claro que aún no se ha cifrado."""
+    marcas = []
+    for ruta in (TOKEN, TOKEN_PLANO):
+        try:
+            marcas.append(ruta.stat().st_mtime)
+        except OSError:
+            pass
+    return max(marcas) if marcas else None
 
 
 class Espera:
@@ -198,11 +276,8 @@ def _conectar(interactivo):
     # del calendario esté entre ellos.
     cred = None
     concedidos = []
-    if TOKEN.exists():
-        try:
-            guardado = json.loads(TOKEN.read_text(encoding="utf-8"))
-        except Exception:
-            guardado = {}
+    guardado = leer_token()
+    if guardado is not None:
         concedidos = list(guardado.get("scopes") or [])
         if set(PERMISOS).issubset(set(concedidos)):
             try:
@@ -244,11 +319,7 @@ def _conectar(interactivo):
     # Solo se escribe si algo ha cambiado. Reescribirlo en cada arranque no
     # aportaba nada y era justo lo que borraba el permiso de Gmail.
     if renovado:
-        TOKEN.write_text(cred.to_json(), encoding="utf-8")
-        try:
-            os.chmod(TOKEN, 0o600)   # el token es una credencial: que no lo lea cualquiera
-        except Exception:
-            pass
+        guardar_token(cred.to_json())
 
     try:
         _servicio = build("calendar", "v3", credentials=cred,
@@ -323,7 +394,7 @@ def estado():
     """Frase corta para el arranque del servidor."""
     if not config_oauth():
         return "calendario: desactivado (sin credenciales en .env)"
-    if not TOKEN.exists():
+    if not hay_token():
         return "calendario: falta dar permiso -> ejecuta python calendario.py"
     if conectar():
         return "calendario: conectado a Google Calendar"
@@ -344,7 +415,7 @@ if __name__ == "__main__":
 
     print("Abriendo el navegador para que des permiso...")
     print("(el permiso lo das tú en tu propia cuenta; aquí no se guarda ninguna")
-    print(" contraseña, solo un token de acceso en token.json)")
+    print(" contraseña, solo un token de acceso, cifrado, en token.cifrado)")
     if not conectar(interactivo=True):
         print(f"\nNo ha funcionado: {_fallo}")
         sys.exit(1)
