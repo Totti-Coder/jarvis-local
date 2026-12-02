@@ -310,6 +310,9 @@ pip install -r requirements.txt
 # 2. Voz neuronal (137 MB, una sola vez)
 python -m piper.download_voices es_ES-sharvard-medium --data-dir voces
 
+# Opcional: reconocer tu voz antes de lo irreversible (29 MB)
+python voz_propia.py --descargar
+
 # 3. Arrancar
 python servidor.py          # → http://localhost:8000
 ```
@@ -554,6 +557,7 @@ Jarvis acaba teniendo acceso a tu calendario, tu correo y tu ordenador.
 | ↩️ **Y si aun así te equivocas** | *"Deshazlo"* devuelve lo borrado 30 días, recreando hasta el evento de Calendar |
 | 🚦 **Una sola puerta para actuar** | Toda acción pasa por la política: según su riesgo se hace, se pregunta o no se hace. Lo que llega de una web o un correo nunca se ejecuta |
 | 📜 **Registro de todo lo que hace** | Encadenado con SHA-256: si alguien cambia una línea, se nota. *"¿Qué acciones has hecho hoy?"* |
+| 🎙️ **Solo tu voz para lo irreversible** | Opcional: *"aprende mi voz"* y antes de apagar o enviar comprueba que eres tú. Huella cifrada con DPAPI, nunca el audio |
 | 🛑 **Freno de mano** | *"Para todo"*, botón Detener o Esc: corta lo que esté haciendo |
 | 🧱 **Lista blanca** | Nunca ejecuta un comando salido de tu voz |
 | 💉 **Barrera de inyección** | Web y correo van al modelo **sin herramientas** |
@@ -599,6 +603,7 @@ estado.py       Cronómetro y temporizador del servidor, guardados
 papelera.py     Deshacer lo borrado: 30 días, y recrea en Calendar
 politica.py     La puerta de toda acción: riesgo, origen y límites
 planificador.py Varias órdenes en una frase: troceo y plan de pasos
+voz_propia.py   Reconocer tu voz antes de lo irreversible
 auditoria.py    Registro de lo que hace, encadenado y verificable
 diario.py       Apunta lo que no entendió, para convertirlo en tests
 perfil.py       Ciudad, nombre y horario: lo que Jarvis sí usa
@@ -675,7 +680,8 @@ index.html      Interfaz + popup del correo (Three.js)
 ├── test_multimedia.py      # Música y vídeos                (76 casos)
 ├── test_politica.py        # Política y registro            (44 casos)
 ├── test_planificador.py    # Varias órdenes en una frase    (26 casos)
-├── test_freno.py           # Freno y planes, con el servidor (21 casos)
+├── test_voz_propia.py      # Tu voz, con el modelo real     (31 casos)
+├── test_freno.py           # Freno, planes y voz, servidor  (28 casos)
 ├── test_cadena.py          # Las cuatro etapas de una vez
 │
 │   # TUYO: nada de esto se sube (.gitignore)

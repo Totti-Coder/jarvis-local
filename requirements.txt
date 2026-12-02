@@ -17,6 +17,11 @@ piper-tts==1.7.0
 # nadie lo decida. Es el vector de cadena de suministro mas comun.
 ddgs==9.16.0
 
+# Reconocer tu voz antes de lo irreversible (ver voz_propia.py). El modelo
+# (29 MB) se baja aparte con: python voz_propia.py --descargar
+sherpa-onnx==2.0.3
+sherpa-onnx-core==2.0.3
+
 # Captura y reproducción de audio
 sounddevice==0.5.6
 numpy==2.5.2

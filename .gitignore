@@ -22,6 +22,8 @@ asistente.db
 # ---- PESADOS QUE SE DESCARGAN SOLOS ----
 # 137 MB de modelos de voz: se bajan con un comando (ver README)
 voces/
+# modelo de huella de voz: se baja con python voz_propia.py --descargar
+modelos/
 
 # ---- TEMPORALES ----
 __pycache__/

@@ -43,6 +43,7 @@ import unicodedata
 from collections import defaultdict, deque
 
 import auditoria
+import voz_propia
 
 LECTURA, REVERSIBLE, IRREVERSIBLE = 0, 1, 2
 NOMBRE_NIVEL = {LECTURA: "lectura", REVERSIBLE: "reversible", IRREVERSIBLE: "irreversible"}
@@ -119,8 +120,14 @@ class Politica:
         r = CATALOGO.get(herramienta)
         return r(args) if callable(r) else r
 
-    def decidir(self, herramienta, args=None, origen="voz", confirmado=False):
-        """("permitir" | "confirmar" | "denegar", motivo). No ejecuta nada."""
+    def decidir(self, herramienta, args=None, origen="voz", confirmado=False,
+                identidad=None):
+        """("permitir" | "confirmar" | "denegar", motivo). No ejecuta nada.
+
+        `identidad` es lo que dijo voz_propia.py de quien habla: "verificada",
+        "no_verificada", "poca_voz", "sin_alta" (no le has enseñado tu voz)
+        o None (no venía de la voz: un botón, una rutina).
+        """
         if origen not in ORIGENES:
             return "denegar", f"origen desconocido: {origen}"
         nivel = self.nivel(herramienta, args)
@@ -132,6 +139,11 @@ class Politica:
             return "denegar", "la orden venía de un contenido de fuera, no de ti"
         if nivel == IRREVERSIBLE and not confirmado:
             return "confirmar", "no tiene vuelta atrás"
+        if (nivel == IRREVERSIBLE and origen == "voz"
+                and identidad in ("no_verificada", "poca_voz")):
+            # Un "sí" confirma que ALGUIEN quiere hacerlo; esto, que eres tú.
+            # Sin voz enseñada ("sin_alta") se sigue como antes: es opcional
+            return "denegar", voz_propia.frase_denegado(identidad)
         limite = LIMITES.get(herramienta)
         if limite:
             cuantas, segundos = limite
@@ -145,10 +157,12 @@ class Politica:
         return "permitir", ""
 
     def ejecutar(self, herramienta, args, funcion, origen="voz", frase="",
-                 confirmado=False):
+                 confirmado=False, identidad=None):
         """Decide, apunta y, si toca, ejecuta. Devuelve lo que devuelva
         `funcion`; si no se puede, lanza Denegado o Confirmar."""
-        decision, motivo = self.decidir(herramienta, args, origen, confirmado)
+        decision, motivo = self.decidir(herramienta, args, origen, confirmado, identidad)
+        if identidad and self.nivel(herramienta, args) == IRREVERSIBLE:
+            args = dict(args or {}, _voz=identidad)      # que conste en el registro
         if decision != "permitir":
             self.registrar(herramienta, args, decision, motivo, "", origen, frase)
             print(f"[politica] {decision} {herramienta}: {motivo}")

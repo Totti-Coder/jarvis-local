@@ -153,13 +153,54 @@ async def principal():
          hechas, [("abrir", "spotify"), ("sistema", "apagar")])
     router.FUNCIONES["control_sistema"] = lambda accion="", **k: original(accion)
 
+    print("\nTu voz, antes de lo irreversible")
+    import numpy as np
+    import voz_propia
+    apagados = []
+    servidor.sistema.ejecutar_accion = lambda a: (apagados.append(a), "Apago.")[1]
+    veredictos = iter(["no_verificada", "verificada"])
+    voz_propia.alta = lambda: True
+    voz_propia.comprobar = lambda audio: (next(veredictos), 0.5)
+    for veredicto in ("no_verificada", "verificada"):
+        s7 = Socket()
+        conv7 = servidor.Conversacion(s7)
+        conv7.audios.extend([np.zeros(16000 * 2, dtype=np.float32)] * 2)
+        conv7.pendiente = {"tipo": "sistema", "datos": "apagar"}
+        await conv7.responder("sí")
+        dicho = " ".join(m.get("texto", "") for m in s7.mensajes if m.get("tipo") == "token")
+        if veredicto == "no_verificada":
+            caso("con otra voz, el 'sí' no apaga", apagados, [])
+            caso("y dice por qué", "no reconozco tu voz" in dicho, True)
+        else:
+            caso("con tu voz, sí", apagados, ["apagar"])
+
+    print("\nAprender tu voz hablando")
+    guardadas = []
+    voz_propia.disponible = lambda: True
+    voz_propia.huella = lambda audio: [1.0, 0.0]
+    voz_propia.guardar_muestra = lambda vec: (guardadas.append(vec), len(guardadas))[1]
+    s8 = Socket()
+    conv8 = servidor.Conversacion(s8)
+    await conv8.responder("Aprende mi voz")
+    caso("pide frases", conv8.pendiente["tipo"], "voz_alta")
+    conv8.audios.append(np.zeros(8000, dtype=np.float32))          # medio segundo
+    await conv8.responder("Hola")
+    caso("una muy corta no vale: pide otra", (guardadas, conv8.pendiente["tipo"]),
+         ([], "voz_alta"))
+    for _ in range(3):
+        conv8.audios.append(np.zeros(16000 * 3, dtype=np.float32))
+        await conv8.responder("Una frase de unos segundos")
+    caso("con tres buenas, aprendida", (len(guardadas), conv8.pendiente["tipo"]), (3, None))
+    dicho = [m.get("texto") for m in s8.mensajes if m.get("tipo") == "token"]
+    caso("y lo dice", dicho[-1].startswith("Listo."), True)
+
     print("\n¿Qué has hecho hoy?")
     s4 = Socket()
     conv4 = servidor.Conversacion(s4)
     await conv4.responder("¿Qué acciones has hecho hoy?")
     dicho = " ".join(m.get("texto", "") for m in s4.mensajes if m.get("tipo") == "token")
-    caso("cuenta lo último que ha hecho, plan incluido",
-         "abrir un programa, spotify" in dicho and "Hoy he hecho" in dicho, True)
+    caso("cuenta lo que ha hecho y lo que ha frenado",
+         "Hoy he hecho" in dicho and "he frenado" in dicho, True)
 
 
 asyncio.run(principal())

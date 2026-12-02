@@ -144,6 +144,35 @@ política) y los pasos se enseñan en el panel según terminan. Los límites:
 | El correo no se trocea nunca | "Mándale un correo a Ana y dile que llego tarde" es un correo, no dos órdenes |
 | Los pasos salen solo de tu voz | Nada leído de una web o un correo puede añadir pasos (OWASP: secuestro de objetivos) |
 
+**5. Que lo irreversible solo lo pueda pedir tu voz** ([`voz_propia.py`](../voz_propia.py)).
+Un "sí" confirma que *alguien* quiere apagar el ordenador o mandar el
+correo, no que seas tú: la tele, una visita o un vídeo también dicen "sí".
+Si le enseñas tu voz (*"aprende mi voz"*, tres frases), antes de algo sin
+vuelta atrás pedido hablando se compara la voz de la petición y del "sí"
+con la tuya. Un modelo local de 29 MB saca una "huella" de 192 números.
+
+| Medido (voces de Piper, petición + "sí") | Parecido |
+|---|---|
+| La misma voz | 0,87 a 0,98 |
+| Otras voces | 0,54 a 0,76 |
+| Corte | **0,80**, y al menos 1,5 s de habla |
+
+- Es opcional: sin voz aprendida, todo funciona como antes.
+- Lo que se pulsa en el popup (botón Enviar) no necesita voz: es alguien
+  delante de la pantalla, y en `--red` con PIN.
+- Se guarda la huella, nunca el audio, **cifrada con DPAPI** (ligada a tu
+  usuario de Windows). Es un dato biométrico (RGPD, art. 9): solo se crea
+  si lo pides, no sale del equipo y *"olvida mi voz"* la borra entera.
+- El modelo se comprueba con su SHA-256 antes de cargarlo: un modelo
+  cambiado podría decir "eres tú" a cualquiera.
+- *"¿Me reconoces?"* dice el parecido, para calibrar. Con un micrófono
+  distinto (el móvil) puede bajar: repetir *"aprende mi voz"* desde él suma
+  muestras.
+
+Límite honesto: una grabación de buena calidad de tu voz podría pasar. Esto
+frena la tele, a otra persona y a una web que te ponga un audio; no a quien
+ya tiene grabaciones tuyas y acceso a tu micrófono.
+
 | Norma | Qué pide | Cómo se cubre |
 |---|---|---|
 | OWASP LLM06, agencia excesiva | Limitar lo que el agente puede hacer, no solo lo que dice | Catálogo cerrado, niveles de riesgo, confirmación |
@@ -180,6 +209,7 @@ política) y los pasos se enseñan en el panel según terminan. Los límites:
 | Una inyección o un bucle repite una acción sin parar | Límite por herramienta (5 correos por hora, 10 programas por minuto...) | `politica.py` |
 | No saber qué hizo Jarvis, ni si alguien tocó el registro | Registro de cada acción encadenado con SHA-256, verificado al arrancar | `auditoria.py` |
 | Jarvis hace algo que no quieres y no para | *"Para todo"*, botón Detener o Esc | `servidor.py` |
+| Otra voz (la tele, una visita) pide algo irreversible y dice "sí" | Si has enseñado tu voz, se compara con la de la petición y el "sí"; si no es la tuya, no se hace | `voz_propia.py`, `politica.py` |
 
 Referencia: OWASP Top 10 para aplicaciones LLM (2025). LLM01 es la inyección de
 prompts y LLM06 la agencia excesiva.

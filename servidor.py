@@ -19,7 +19,7 @@ import struct
 import sys
 import threading
 import time
-from collections import Counter
+from collections import Counter, deque
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -52,6 +52,7 @@ import respaldo
 import rutinas
 import temporizador
 import sistema
+import voz_propia
 from ajustes import (CORTE_POR_SILENCIO, FRECUENCIA, MAX_GRABACION_S,
                      MAX_TURNOS, MIN_HABLA_S, MODELO_LLM, MS_PARCIAL,
                      NUM_CTX, PROMPT_SISTEMA, SILENCIO_CORTE_S,
@@ -79,6 +80,9 @@ diario.preparar()
 # cadena no cuadra, se dice: alguien ha tocado la base de datos
 auditoria.preparar()
 auditoria.limpiar()
+voz_propia.preparar()
+print(f"  voz propia: {'aprendida' if voz_propia.alta() else 'sin aprender (opcional)'}"
+      f"{'' if voz_propia.disponible() else ', falta el modelo'}")
 _ok, _donde = auditoria.verificar()
 if not _ok:
     print(f"  AVISO: el registro de acciones no cuadra desde la entrada {_donde}")
@@ -146,6 +150,18 @@ CONEXIONES = set()           # las pestañas abiertas ahora mismo
 # Cada cuanto se mira si toca avisar de algo. Mas a menudo no aporta: los
 # avisos van con diez minutos de antelacion.
 AVISO_CADA_S = 20
+
+
+def _solo_habla(audio):
+    """Los tramos donde hay voz, sin los silencios: la huella de voz sale
+    mejor, y los segundos que cuentan son los de habla de verdad."""
+    try:
+        tramos = get_speech_timestamps(audio, OPCIONES_VAD)
+    except Exception:
+        return audio
+    if not tramos:
+        return audio[:0]
+    return np.concatenate([audio[t["start"]:t["end"]] for t in tramos])
 
 
 def _enrutar_trozo(trozo):
@@ -429,6 +445,10 @@ class Conversacion:
         self.horas_enviadas = "sin enviar"
         # De qué se estaba hablando, para entender "bórralo" o "cámbialo"
         self.hilo = contexto.Hilo()
+        # La voz (solo los tramos con habla) de los dos últimos turnos: la
+        # petición y el "sí". Es lo que se compara con la tuya antes de algo
+        # irreversible (ver voz_propia.py). Solo en memoria, nunca en disco
+        self.audios = deque(maxlen=2)
 
         # Se fija en correr(), que es cuando hay bucle de asyncio
         self.bucle_principal = None
@@ -1048,6 +1068,8 @@ class Conversacion:
         elif tipo == "multimedia":
             frase = await asyncio.to_thread(multimedia.pulsar, dato)
             await self.decir_turno(frase, "música", pregunta)
+        elif tipo == "voz":
+            await self._usar_voz(dato, pregunta)
         elif tipo == "deshacer":
             await self._deshacer(pregunta)
         elif tipo == "contexto":
@@ -1409,14 +1431,90 @@ class Conversacion:
             await self._crear_cliente(datos, pregunta)
         elif tipo == "borrar_sesion":
             await self._borrar_sesion(datos, pregunta)
+        elif tipo == "voz_alta":
+            await self._muestra_de_voz(datos, pregunta)
         elif tipo == "plan":
             if es_afirmacion(pregunta):
                 await self._ejecutar_plan(datos, pregunta, confirmado=True)
             else:
                 await self.decir_turno("Vale, no hago nada.", None, pregunta)
 
+    async def _identidad(self):
+        """¿Eres tú quien habla? Se mira la voz de la petición y del "sí".
+
+        Devuelve lo que dice voz_propia.py ("verificada", "no_verificada",
+        "poca_voz", "sin_alta"). Si algo falla al comprobarlo, cuenta como
+        no verificada: ante la duda, lo irreversible no se hace.
+        """
+        try:
+            if not await asyncio.to_thread(voz_propia.alta):
+                return "sin_alta"
+            audio = np.concatenate(list(self.audios)) if self.audios else None
+            veredicto, nota = await asyncio.to_thread(voz_propia.comprobar, audio)
+        except Exception as e:
+            print(f"[voz] no se pudo comprobar quién habla: {e}")
+            return "no_verificada"
+        print(f"[voz] {veredicto}" + (f" (parecido {nota})" if nota is not None else ""))
+        return veredicto
+
+    async def _usar_voz(self, accion, pregunta):
+        """"Aprende mi voz", "olvida mi voz", "¿me reconoces?"."""
+        if accion == "olvidar":
+            n = await asyncio.to_thread(voz_propia.olvidar)
+            frase = ("Olvidada: ya no guardo nada de tu voz." if n
+                     else "No tenía guardada tu voz.")
+        elif accion == "probar":
+            if not await asyncio.to_thread(voz_propia.alta):
+                frase = "Todavía no conozco tu voz. Dime: aprende mi voz."
+            else:
+                ultimo = self.audios[-1] if self.audios else None
+                veredicto, nota = await asyncio.to_thread(voz_propia.comprobar, ultimo)
+                frase = {
+                    "verificada": f"Sí, eres tú. Parecido {nota}.",
+                    "no_verificada": f"No estoy seguro de que seas tú: parecido {nota}, "
+                                     f"y pido {voz_propia.UMBRAL}. Si eres tú, dime "
+                                     f"aprende mi voz y lo afino.",
+                    "poca_voz": "Dímelo con una frase un poco más larga.",
+                }.get(veredicto, "No he podido comprobarlo.")
+        else:                                           # aprender
+            if not voz_propia.disponible():
+                frase = ("Me falta el modelo de voz. Se baja una vez con: "
+                         "python voz_propia.py --descargar.")
+            else:
+                self.pendiente["tipo"] = "voz_alta"
+                self.pendiente["datos"] = {"faltan": voz_propia.MUESTRAS_ALTA}
+                frase = ("Vale, voy a aprender tu voz. Dime una frase cualquiera, "
+                         "de unos segundos. Solo guardo una huella, cifrada, nunca el audio.")
+        await self.decir_turno(frase, "voz", pregunta)
+
+    async def _muestra_de_voz(self, datos, pregunta):
+        """Uno de los turnos de "aprende mi voz": lo dicho es la muestra."""
+        if pide_dejarlo(pregunta):
+            await self.decir_turno("Vale, lo dejo.", None, pregunta)
+            return
+        audio = self.audios[-1] if self.audios else None
+        segundos = 0 if audio is None else len(audio) / FRECUENCIA
+        if segundos < voz_propia.MIN_MUESTRA_S:
+            self.pendiente["tipo"], self.pendiente["datos"] = "voz_alta", datos
+            await self.decir_turno("Un poco más larga, por favor: unos segundos hablando.",
+                                   "voz", pregunta)
+            return
+        vector = await asyncio.to_thread(voz_propia.huella, audio)
+        total = await asyncio.to_thread(voz_propia.guardar_muestra, vector)
+        faltan = datos["faltan"] - 1
+        await asyncio.to_thread(auditoria.apuntar, "aprender_voz", {"muestras": total},
+                                "permitir", "", "", "voz", "")
+        if faltan > 0:
+            self.pendiente["tipo"], self.pendiente["datos"] = "voz_alta", {"faltan": faltan}
+            await self.decir_turno("Bien. Otra más." if faltan > 1 else "Bien. La última.",
+                                   "voz", pregunta)
+            return
+        await self.decir_turno(
+            "Listo. A partir de ahora, antes de algo sin vuelta atrás, compruebo "
+            "que eres tú quien lo pide.", "voz", pregunta)
+
     async def _accion(self, herramienta, args, funcion, pregunta="",
-                      origen="voz", confirmado=False):
+                      origen="voz", confirmado=False, identidad=None):
         """Una acción que hace el servidor directamente, por la política.
 
         Devuelve (True, resultado) si se hizo, o (False, frase que decir)
@@ -1425,7 +1523,7 @@ class Conversacion:
         """
         try:
             r = await asyncio.to_thread(politica.ejecutar, herramienta, args, funcion,
-                                        origen, pregunta or "", confirmado)
+                                        origen, pregunta or "", confirmado, identidad)
             return True, r
         except politica.Denegado as e:
             return False, politica.frase_denegado(e)
@@ -1458,6 +1556,9 @@ class Conversacion:
         """
         pasos = plan.ejecutables
         print(f"[plan] {len(pasos)} pasos: {planificador.describir(plan)}")
+        # Con algo irreversible confirmado, se mira UNA vez quién lo pide
+        identidad = (await self._identidad()
+                     if confirmado and plan.irreversible else None)
         await self.enviar(tipo="rutina", fase="inicio", titulo="Plan",
                           nombre=f"{len(pasos)} pasos",
                           pasos=[planificador.etiqueta(p) for p in pasos])
@@ -1477,7 +1578,7 @@ class Conversacion:
                                             "voz", p.trozo)
                 else:
                     f = await asyncio.to_thread(ejecutar, p.nombre, p.args, p.trozo,
-                                                "voz", confirmado)
+                                                "voz", confirmado, identidad)
                     if p.nombre == "anadir_tarea" and f:
                         self.hilo.apuntar_tarea(
                             await asyncio.to_thread(memoria.ultima_apuntada), self.ahora())
@@ -1550,7 +1651,8 @@ class Conversacion:
             print(f"[sistema] confirmado: {accion}")
             _, resultado = await self._accion(
                 "control_sistema", {"accion": accion},
-                lambda: sistema.ejecutar_accion(accion), pregunta, confirmado=True)
+                lambda: sistema.ejecutar_accion(accion), pregunta, confirmado=True,
+                identidad=await self._identidad())
             await self.decir_turno(resultado, "control sistema", pregunta)
             return
         print(f"[sistema] NO confirmado: {accion} descartado")
@@ -1638,7 +1740,7 @@ class Conversacion:
             "enviar_correo", {"destinatario": datos["email"], "asunto": datos["asunto"],
                               "mensaje": datos["mensaje"]},
             lambda: correo.enviar(datos["email"], datos["asunto"], datos["mensaje"]),
-            pregunta, confirmado=True)
+            pregunta, confirmado=True, identidad=await self._identidad())
         ok, frase = r if hecho else (False, r)
         await self.enviar(tipo="borrador_cerrar")
         await self.decir_turno(frase, "correo", pregunta)
@@ -2157,6 +2259,7 @@ class Conversacion:
             await self.enviar(tipo="estado", valor="inactivo")
             return
 
+        self.audios.append(await asyncio.to_thread(_solo_habla, audio))
         await self.enviar(tipo="usuario", texto=texto)
         await self.responder(texto)
 

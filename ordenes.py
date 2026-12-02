@@ -24,6 +24,7 @@ import multimedia
 import perfil
 import rutinas
 import temporizador
+import voz_propia
 
 
 # "Deshazlo", "me he equivocado": devolver lo ultimo a su sitio. Va con los
@@ -117,6 +118,9 @@ def detectar(frase, estado=None):
     r = auditoria.preguntan_por_el_registro(frase)
     if r:
         return ("registro", r)
+    v = voz_propia.orden(frase)
+    if v:
+        return ("voz", v)
     if diario.preguntan_por_el_diario(frase):
         return ("diario", None)
     if perfil.preguntan_por_el_perfil(frase):
