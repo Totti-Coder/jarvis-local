@@ -176,6 +176,33 @@ Límite honesto: una grabación de buena calidad de tu voz podría pasar. Esto
 frena la tele, a otra persona y a una web que te ponga un audio; no a quien
 ya tiene grabaciones tuyas y acceso a tu micrófono.
 
+**6. Cosas que hace solo, a su hora** ([`programadas.py`](../programadas.py)).
+*"Cada mañana a las 8, dime el tiempo y mis tareas"*, *"de lunes a viernes a
+las 9 abre el navegador"*, *"cuando acabe el pomodoro, pon música"*. Un agente
+que actúa sin nadie delante es el que más daño puede hacer sin que se note,
+así que:
+
+| Regla | Por qué |
+|---|---|
+| Qué hacer se decide al crearla, contigo delante, y se guarda tal cual | A las 8 se ejecuta lo que oíste, no lo que un modelo decida esa mañana |
+| Crearla pide un "sí", repitiendo lo entendido | Algo que se repite cada día merece confirmarse |
+| Nada sin vuelta atrás, ni confirmado | Apagar o enviar se piden en el momento, con tu voz |
+| Nada que necesite al modelo para hablar | Lo que dice solo lo redacta el código (el correo, con un resumen hecho por código) |
+| Si a la hora el PC estaba apagado, se salta | Abrir programas a las 11 porque a las 8 no estaba encendido no es lo que pediste |
+| Como mucho 10, y cada una una vez al día | Que no se convierta en un bucle |
+
+**7. Correos con pinta de engaño** ([`correo_riesgo.py`](../correo_riesgo.py)).
+No se le pregunta al modelo si un correo es un engaño: un buen engaño trae
+justo el texto que convence al que lo lee. Se miran señales que el código
+comprueba: dice ser de una marca (tu banco, Hacienda, PayPal, Correos...) y
+no escribe desde su dominio; el dominio imita a uno conocido
+(`paypa1-seguridad.com`); mete prisa y pide datos; enlaces a una IP, a un
+acortador, o cuyo texto dice un sitio y llevan a otro; adjuntos que se
+ejecutan (`factura.pdf.exe`). El aviso lo dice el código antes de que el
+modelo resuma, y al modelo le llega marcado como "aviso de Jarvis", fuera
+del texto del correo: un correo no puede escribir "esto es seguro" y
+quitárselo. No borra ni mueve nada: solo avisa.
+
 | Norma | Qué pide | Cómo se cubre |
 |---|---|---|
 | OWASP LLM06, agencia excesiva | Limitar lo que el agente puede hacer, no solo lo que dice | Catálogo cerrado, niveles de riesgo, confirmación |
@@ -212,6 +239,8 @@ ya tiene grabaciones tuyas y acceso a tu micrófono.
 | Una inyección o un bucle repite una acción sin parar | Límite por herramienta (5 correos por hora, 10 programas por minuto...) | `politica.py` |
 | No saber qué hizo Jarvis, ni si alguien tocó el registro | Registro de cada acción firmado con HMAC (clave en DPAPI) y encadenado, verificado al arrancar | `auditoria.py`, `secreto.py` |
 | Jarvis hace algo que no quieres y no para | *"Para todo"*, botón Detener o Esc | `servidor.py` |
+| Algo programado hace daño sin nadie delante | Se decide al crearla y se confirma; nada irreversible; se salta si llega tarde | `programadas.py`, `politica.py` |
+| Un correo de phishing te engaña | Señales comprobadas por código (dominio, enlaces, adjuntos); se avisa antes del resumen | `correo_riesgo.py` |
 | Otra voz (la tele, una visita) pide algo irreversible y dice "sí" | Si has enseñado tu voz, se compara con la de la petición y el "sí"; si no es la tuya, no se hace | `voz_propia.py`, `politica.py` |
 
 Referencia: OWASP Top 10 para aplicaciones LLM (2025). LLM01 es la inyección de

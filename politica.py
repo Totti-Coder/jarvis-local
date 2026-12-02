@@ -50,7 +50,7 @@ NOMBRE_NIVEL = {LECTURA: "lectura", REVERSIBLE: "reversible", IRREVERSIBLE: "irr
 
 # De dónde puede salir una orden. Solo "externo" es de fuera: lo que llega
 # de una web, un correo o un documento, escrito por cualquiera
-ORIGENES = {"voz", "rutina", "boton", "sistema", "externo"}
+ORIGENES = {"voz", "rutina", "boton", "sistema", "externo", "programada"}
 
 
 def _sin_tildes(s):
@@ -137,6 +137,11 @@ class Politica:
             # Una web o un correo pueden traer "manda esto a tal sitio".
             # Lo que sale de ahí solo se lee, jamás se ejecuta
             return "denegar", "la orden venía de un contenido de fuera, no de ti"
+        if nivel == IRREVERSIBLE and origen == "programada":
+            # Lo que hace solo, sin nadie delante, nunca es irreversible:
+            # ni confirmado. programadas.py ya no deja guardarlo; esto es la
+            # segunda cerradura
+            return "denegar", "lo programado no hace nada sin vuelta atrás"
         if nivel == IRREVERSIBLE and not confirmado:
             return "confirmar", "no tiene vuelta atrás"
         if (nivel == IRREVERSIBLE and origen == "voz"

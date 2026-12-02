@@ -194,6 +194,58 @@ async def principal():
     dicho = [m.get("texto") for m in s8.mensajes if m.get("tipo") == "token"]
     caso("y lo dice", dicho[-1].startswith("Listo."), True)
 
+    print("\nProgramar algo hablando, y que se haga a su hora")
+    import programadas
+    from datetime import datetime
+    rutas["dime el tiempo"] = ("el_tiempo", {})
+    servidor.enrutar = lambda t: rutas.get(planificador._normal(t), (None, None))
+    router.FUNCIONES["el_tiempo"] = lambda **k: "Hace sol."
+    router.FUNCIONES["abrir_programa"] = lambda programa="", **k: (
+        hechas.append(("abrir", programa)), f"Abriendo {programa}.")[1]
+    hechas.clear()
+    s9 = Socket()
+    conv9 = servidor.Conversacion(s9)
+    await conv9.responder("De lunes a viernes a las 8, dime el tiempo y abre Spotify")
+    dicho = " ".join(m.get("texto", "") for m in s9.mensajes if m.get("tipo") == "token")
+    caso("repite lo que ha entendido y pregunta",
+         "de lunes a viernes a las 8 de la mañana" in dicho and "¿Lo guardo?" in dicho, True)
+    caso("y al crearla no hace nada todavía", hechas, [])
+    await conv9.responder("sí")
+    caso("guardada", len(programadas.todas()), 1)
+
+    dichos = []
+    servidor.hablar = lambda t: dichos.append(t)
+    lanzadas = await servidor.vuelta_de_programadas(datetime(2026, 12, 7, 8, 0, 20))
+    await asyncio.gather(*lanzadas)
+    caso("el lunes a las 8 lo hace", hechas, [("abrir", "spotify")])
+    caso("y lo dice (sin pestaña abierta, por los altavoces)",
+         dichos[-1] if dichos else None, "Hace sol. Abriendo spotify.")
+    lanzadas = await servidor.vuelta_de_programadas(datetime(2026, 12, 7, 8, 2))
+    caso("y no lo repite el mismo día", lanzadas, [])
+    servidor.hablar = lambda t: None
+
+    s10 = Socket()
+    conv10 = servidor.Conversacion(s10)
+    await conv10.responder("Cada noche a las 11 apaga el ordenador")
+    dicho = " ".join(m.get("texto", "") for m in s10.mensajes if m.get("tipo") == "token")
+    caso("apagar no se programa", "no tiene vuelta atrás" in dicho, True)
+    await conv10.responder("Quita lo programado de las 8")
+    caso("y se quita hablando", programadas.todas(), [])
+
+    print("\nEl correo con pinta de engaño se avisa antes, por código")
+    import correo as correo_mod
+    correo_mod.leer_nuevos = lambda nuevos=True, de="": ([
+        {"de": "PayPal", "direccion": "x@paypa1-seguridad.com", "asunto": "Cuenta suspendida",
+         "cuando": "", "texto": "Confirme su cuenta en 24 horas", "enlaces": [], "adjuntos": []}],
+        None)
+    s11 = Socket()
+    conv11 = servidor.Conversacion(s11)
+    material = await conv11._material_del_correo({}, "léeme los correos")
+    avisos = [m.get("texto") for m in s11.mensajes if m.get("tipo") == "dicho"]
+    caso("lo dice antes de resumir", bool(avisos) and avisos[0].startswith("Ojo con el correo"),
+         True)
+    caso("y el modelo lo recibe marcado como aviso de Jarvis", "AVISO DE JARVIS" in material, True)
+
     print("\n¿Qué has hecho hoy?")
     s4 = Socket()
     conv4 = servidor.Conversacion(s4)

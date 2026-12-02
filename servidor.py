@@ -46,8 +46,10 @@ import multimedia
 import ordenes
 import papelera
 import perfil
+import correo_riesgo
 import planificador
 import politica
+import programadas
 import respaldo
 import rutinas
 import temporizador
@@ -81,6 +83,7 @@ diario.preparar()
 auditoria.preparar()
 auditoria.limpiar()
 voz_propia.preparar()
+programadas.preparar()
 print(f"  voz propia: {'aprendida' if voz_propia.alta() else 'sin aprender (opcional)'}"
       f"{'' if voz_propia.disponible() else ', falta el modelo'}")
 _ok, _donde = auditoria.verificar()
@@ -288,6 +291,9 @@ async def _esperar_temporizador():
     frase = temporizador.frase_acabado(total)
     while not await entregar(frase, "temporizador"):
         await asyncio.sleep(0.3)
+    # "Cuando acabe el pomodoro, pon música"
+    for p in await asyncio.to_thread(programadas.de_evento, "temporizador"):
+        asyncio.create_task(_disparar_programada(p))
 
 
 def _pestaña_libre():
@@ -361,11 +367,80 @@ async def una_vuelta_de_avisos(ahora=None):
     return False
 
 
+async def _correr_programada(p):
+    """Hace los pasos guardados de una programada y devuelve qué decir.
+
+    Se ejecuta lo que se guardó al crearla, tal cual: no se vuelve a
+    preguntar al modelo. Cada herramienta pasa por la política con origen
+    "programada" (que nunca deja pasar nada irreversible) y queda en el
+    registro.
+    """
+    frases = []
+    for paso in p.pasos:
+        tipo, nombre, args = paso["tipo"], paso["nombre"], paso.get("args") or {}
+        try:
+            if tipo == "decir":
+                f = f"Te recuerdo: {args.get('texto', '')}."
+            elif tipo == "correo":
+                correos, fallo = await asyncio.to_thread(correo.leer_nuevos, True)
+                f = (f"No he podido mirar el correo: {fallo}." if fallo
+                     else correo.resumen_breve(correos))
+            elif tipo == "orden":
+                dato = args.get("dato")
+                if nombre == "cronometro":
+                    f = CRONO.aplicar(dato)
+                    await guardar_y_pintar_crono()
+                elif nombre == "temporizador":
+                    accion, segundos = dato
+                    if accion in ("poner", "poner_crono") and segundos:
+                        await poner_temporizador(segundos)
+                        await pintar_temporizador()
+                        f = temporizador.frase_puesto(segundos)
+                    else:
+                        f = ""
+                else:
+                    f = await asyncio.to_thread(multimedia.pulsar, dato)
+            else:
+                f = await asyncio.to_thread(ejecutar, nombre, args, paso["trozo"],
+                                            "programada")
+            if tipo != "herramienta":
+                await asyncio.to_thread(auditoria.apuntar, f"programada:{nombre}",
+                                        {"paso": paso["trozo"]}, "permitir", "", f or "",
+                                        "programada", p.frase)
+        except Exception as e:
+            print(f"[programada] {paso['trozo']!r}: {e}")
+            f = f"No he podido: {paso['trozo']}."
+        if f:
+            frases.append(f)
+    return " ".join(frases)
+
+
+async def _disparar_programada(p):
+    frase = await _correr_programada(p)
+    print(f"[programada] {programadas.cuando_hablado(p)}: {frase}")
+    if frase:
+        # Como el temporizador: si estás hablando, se espera a que acabes
+        while not await entregar(frase, "programada"):
+            await asyncio.sleep(0.5)
+
+
+async def vuelta_de_programadas(ahora=None):
+    """Lanza las programadas a las que les toca. Separada para probarla."""
+    ahora = ahora or ahora_servidor()
+    lanzadas = []
+    for p in await asyncio.to_thread(programadas.todas):
+        if programadas.toca(p, ahora) and await asyncio.to_thread(programadas.marcar,
+                                                                   p.id, ahora):
+            lanzadas.append(asyncio.create_task(_disparar_programada(p)))
+    return lanzadas
+
+
 async def vigilante():
     """El unico reloj del servidor: avisa haya pestañas o no."""
     while True:
         await asyncio.sleep(AVISO_CADA_S)
         try:
+            await vuelta_de_programadas()
             await una_vuelta_de_avisos()
             for c in list(CONEXIONES):
                 await c.enviar_horas()
@@ -934,6 +1009,17 @@ class Conversacion:
             await self._resolver_pendiente(pregunta)
             return
 
+        # Programar va ANTES que las órdenes fijas: en "cada lunes a las 9
+        # pon el pomodoro", el pomodoro es para los lunes, no para ahora
+        gestion = programadas.orden(pregunta)
+        if gestion:
+            await self._gestionar_programadas(*gestion, pregunta)
+            return
+        programa = programadas.interpretar(pregunta)
+        if programa:
+            await self._crear_programada(*programa, pregunta)
+            return
+
         # Cronómetro, temporizador, horas y rutinas: frases fijas, sin el
         # modelo. Qué orden es lo decide ordenes.detectar (la misma función
         # que mide eval_ordenes.py); aquí solo se ejecuta
@@ -1433,6 +1519,16 @@ class Conversacion:
             await self._borrar_sesion(datos, pregunta)
         elif tipo == "voz_alta":
             await self._muestra_de_voz(datos, pregunta)
+        elif tipo == "programada":
+            await self._guardar_programada(datos, pregunta)
+        elif tipo == "quitar_programadas":
+            if es_afirmacion(pregunta):
+                n = await asyncio.to_thread(programadas.quitar, datos)
+                await asyncio.to_thread(auditoria.apuntar, "desprogramar", {"cuantas": n},
+                                        "permitir", "", "", "voz", pregunta)
+                await self.decir_turno(f"Quitadas {n}.", "programadas", pregunta)
+            else:
+                await self.decir_turno("Vale, las dejo.", None, pregunta)
         elif tipo == "plan":
             if es_afirmacion(pregunta):
                 await self._ejecutar_plan(datos, pregunta, confirmado=True)
@@ -1602,6 +1698,64 @@ class Conversacion:
             await self.responder(plan.conversar.trozo)
         else:
             await self.decir_turno(frase, "plan", pregunta)
+
+    async def _crear_programada(self, p, resto, pregunta):
+        """Entiende QUÉ hacer ahora, contigo delante, y pregunta antes de
+        guardarlo: algo que Jarvis hará solo cada día merece un "sí"."""
+        await self.enviar(tipo="estado", valor="pensando")
+        pasos, motivo = await asyncio.to_thread(
+            programadas.montar_pasos, resto, planificador.trocear,
+            lambda t: ordenes.detectar(t), _enrutar_trozo, politica.POLITICA.nivel)
+        if motivo:
+            await self.decir_turno(f"No lo programo: {motivo}.", None, pregunta)
+            return
+        if len(await asyncio.to_thread(programadas.todas)) >= programadas.MAX_PROGRAMADAS:
+            await self.decir_turno(
+                f"Ya tienes {programadas.MAX_PROGRAMADAS} cosas programadas, que es el "
+                f"máximo. Quita alguna antes.", None, pregunta)
+            return
+        p.pasos = pasos
+        self.pendiente["tipo"], self.pendiente["datos"] = "programada", p
+        await self.decir_turno(
+            f"Lo dejo programado así: {programadas.cuando_hablado(p)}, "
+            f"{programadas.que_hablado(p)}. ¿Lo guardo?", "confirmar", pregunta)
+
+    async def _guardar_programada(self, p, pregunta):
+        if not es_afirmacion(pregunta):
+            await self.decir_turno("Vale, no programo nada.", None, pregunta)
+            return
+        id_ = await asyncio.to_thread(programadas.guardar, p)
+        await asyncio.to_thread(auditoria.apuntar, "programar",
+                                {"cuando": programadas.cuando_hablado(p),
+                                 "que": programadas.que_hablado(p)},
+                                "permitir", "", f"id {id_}", "voz", pregunta)
+        frase = ("Guardado. Puedes preguntarme qué tienes programado, o decirme "
+                 "quita lo programado." if id_ else
+                 "No he podido guardarlo: ya tienes el máximo de cosas programadas.")
+        await self.decir_turno(frase, "programada", pregunta)
+
+    async def _gestionar_programadas(self, accion, que, pregunta):
+        if accion == "listar":
+            frase = await asyncio.to_thread(programadas.frase_lista)
+            await self.decir_turno(frase, "programadas", pregunta)
+            return
+        cuales = programadas.cuales_quitar(que, await asyncio.to_thread(programadas.todas))
+        if not cuales:
+            await self.decir_turno("No encuentro nada programado así.", None, pregunta)
+            return
+        if len(cuales) == 1:
+            await asyncio.to_thread(programadas.quitar, [cuales[0].id])
+            await asyncio.to_thread(auditoria.apuntar, "desprogramar",
+                                    {"que": programadas.que_hablado(cuales[0])},
+                                    "permitir", "", "", "voz", pregunta)
+            await self.decir_turno(
+                f"Quitado: {programadas.cuando_hablado(cuales[0])}, "
+                f"{programadas.que_hablado(cuales[0])}.", "programadas", pregunta)
+            return
+        self.pendiente["tipo"] = "quitar_programadas"
+        self.pendiente["datos"] = [c.id for c in cuales]
+        await self.decir_turno(f"Son {len(cuales)} cosas programadas. ¿Las quito todas?",
+                               "confirmar", pregunta)
 
     async def detener_todo(self, pregunta=None):
         """El freno de mano: "para todo", el botón Detener o la tecla Esc.
@@ -1816,6 +1970,15 @@ class Conversacion:
             await self.decir_turno(vacio, "correo", pregunta)
             return None
 
+        # Si alguno tiene pinta de engaño, se DICE antes, con código: no se
+        # deja en manos de que el modelo lo mencione al resumir
+        avisos = [a for a in (correo_riesgo.aviso(c) for c in correos) if a]
+        if avisos:
+            print(f"[correo] {len(avisos)} con pinta de engaño")
+            await asyncio.to_thread(auditoria.apuntar, "aviso_engano",
+                                    {"cuantos": len(avisos)}, "permitir", "",
+                                    " ".join(avisos), "sistema", pregunta)
+            await self.decir_suelto(" ".join(avisos), "seguridad")
         return correo.como_contexto(correos, nuevos)
 
     # ---------------------------------------------------------------

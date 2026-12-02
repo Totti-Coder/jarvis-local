@@ -48,6 +48,9 @@ for frase, esperado in [
     ("Abre Google Chrome, ponme YouTube y ponme un vídeo",
      ["Abre Google Chrome", "ponme un vídeo en youtube"]),
     ("¿Qué tal estás?", ["¿Qué tal estás?"]),
+    # pedir dos cosas: la segunda hereda el verbo de pedir
+    ("dime el tiempo y mis tareas", ["dime el tiempo", "dime mis tareas"]),
+    ("Dame la hora y el tiempo", ["Dame la hora", "Dame el tiempo"]),
 ]:
     caso(f"{frase!r}", p.trocear(frase), esperado)
 

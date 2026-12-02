@@ -85,6 +85,14 @@ def _empieza_por_verbo(trozo):
     return bool(t) and t[0] in VERBOS
 
 
+def _verbo_de_pedir(trozo):
+    """El verbo, tal como se dijo, si el trozo pide información: "dime",
+    "dame", "léeme", "cuéntame"."""
+    m = re.match(r"(?i)^\s*(?:jarvis,?\s+|vale,?\s+)?(dime|dame|l[eé]eme|cu[eé]ntame)\b",
+                 trozo)
+    return m.group(1) if m else None
+
+
 def _es_correo(trozo):
     return bool(re.search(r"\b(?:correo|email|e mail|mail)\b", _normal(trozo))
                 and re.search(r"\b(?:manda|mandale|envia|enviale|escribe|escribele|"
@@ -98,6 +106,15 @@ def trocear(frase):
     crudos = [p.strip(" ,.") for p in _SEPARADOR.split(frase.strip()) if p and p.strip(" ,.")]
     trozos = []
     for p in crudos:
+        # Pedir información con dos cosas: "dime el tiempo Y MIS TAREAS" son
+        # dos preguntas, y la segunda hereda el verbo. Solo con verbos de
+        # preguntar: "recuérdame comprar pan y leche" sigue siendo una tarea
+        if trozos and not _empieza_por_verbo(p):
+            verbo = _verbo_de_pedir(trozos[-1])
+            if verbo and re.match(r"(?i)(?:mis|mi|el|la|los|las|que|qué|cómo|como|"
+                                  r"cuánto|cuanto|cuántas|cuantas)\b", p.strip()):
+                trozos.append(f"{verbo} {p}")
+                continue
         # Lo que no empieza por verbo es la continuación del trozo anterior:
         # "comprar pan y LECHE", "vale, ABRE..." (el "vale" se une al siguiente)
         if trozos and not _empieza_por_verbo(p):

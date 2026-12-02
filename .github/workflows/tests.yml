@@ -74,6 +74,9 @@ jobs:
       - name: Secretos — permiso de Google cifrado y registro firmado
         run: python test_secreto.py
 
+      - name: Programadas y correos con pinta de engaño
+        run: python test_programadas.py
+
       - name: Borrar por fecha, sin llevarse la agenda entera
         run: python test_borrar_fecha.py
 

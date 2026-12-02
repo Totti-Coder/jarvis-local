@@ -221,6 +221,7 @@ mover Whisper a CPU.
 
 **✉️ Gmail**
 - Te resume lo que ha llegado
+- **Avisa de correos con pinta de engaño**
 - *"¿Me ha escrito Ana?"*
 - **Tú dices el encargo, él redacta**
 - Popup editable antes de enviar
@@ -232,6 +233,8 @@ mover Whisper a CPU.
 
 **💻 Control del PC**
 - Abre y cierra programas
+- **Cosas que hace solo:** *"cada mañana a las 8, dime el tiempo"*,
+  *"cuando acabe el pomodoro, pon música"*
 - **Varias órdenes de una vez:** *"abre Spotify y sube el volumen"*;
   si alguna no tiene vuelta atrás, pregunta antes por todo el plan
 - **Pone música y vídeos:** *"ponme una canción"*,
@@ -606,6 +609,8 @@ politica.py     La puerta de toda acción: riesgo, origen y límites
 planificador.py Varias órdenes en una frase: troceo y plan de pasos
 voz_propia.py   Reconocer tu voz antes de lo irreversible
 secreto.py      Secretos cifrados con DPAPI: token, voz, clave del registro
+programadas.py  Lo que hace solo a su hora, decidido al crearlo
+correo_riesgo.py Señales de engaño en un correo, sin modelo
 auditoria.py    Registro de lo que hace, encadenado y verificable
 diario.py       Apunta lo que no entendió, para convertirlo en tests
 perfil.py       Ciudad, nombre y horario: lo que Jarvis sí usa
@@ -684,7 +689,8 @@ index.html      Interfaz + popup del correo (Three.js)
 ├── test_planificador.py    # Varias órdenes en una frase    (26 casos)
 ├── test_voz_propia.py      # Tu voz, con el modelo real     (31 casos)
 ├── test_secreto.py         # Token cifrado, registro firmado (15 casos)
-├── test_freno.py           # Freno, planes y voz, servidor  (28 casos)
+├── test_programadas.py     # Programadas y correos-engaño   (49 casos)
+├── test_freno.py           # Todo el recorrido, servidor    (38 casos)
 ├── test_cadena.py          # Las cuatro etapas de una vez
 │
 │   # TUYO: nada de esto se sube (.gitignore)
