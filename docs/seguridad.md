@@ -130,6 +130,20 @@ descarta la grabación a medias, olvida la pregunta en el aire (un "sí"
 despistado ya no manda el correo) y cancela el temporizador. Lo que ya está
 hecho no se toca: para eso está *"deshazlo"*.
 
+**4. Varias órdenes en una frase, con las mismas reglas** ([`planificador.py`](../planificador.py)).
+*"Abre Spotify y sube el volumen"* se trocea por donde empieza otra orden,
+cada trozo se entiende como si se hubiera dicho solo (mismas guardas, misma
+política) y los pasos se enseñan en el panel según terminan. Los límites:
+
+| Regla | Por qué |
+|---|---|
+| Como mucho 5 pasos | Más que eso de un tirón casi seguro es un malentendido |
+| Si un paso no tiene vuelta atrás, se pregunta por el plan entero antes de empezar | Preguntar a mitad dejaría la mitad hecha sin haberlo visto entero |
+| Un paso desconocido tumba el plan entero | Mejor no hacer nada que hacer la mitad |
+| Como mucho una pregunta (buscar, leer el correo, charlar), y al final | Las respuestas no se pueden encadenar con más acciones detrás |
+| El correo no se trocea nunca | "Mándale un correo a Ana y dile que llego tarde" es un correo, no dos órdenes |
+| Los pasos salen solo de tu voz | Nada leído de una web o un correo puede añadir pasos (OWASP: secuestro de objetivos) |
+
 | Norma | Qué pide | Cómo se cubre |
 |---|---|---|
 | OWASP LLM06, agencia excesiva | Limitar lo que el agente puede hacer, no solo lo que dice | Catálogo cerrado, niveles de riesgo, confirmación |

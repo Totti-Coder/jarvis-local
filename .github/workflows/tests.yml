@@ -65,6 +65,9 @@ jobs:
       - name: Política y registro — qué se hace, qué se pregunta, qué se frena
         run: python test_politica.py
 
+      - name: Varias órdenes en una frase — troceo y reglas del plan
+        run: python test_planificador.py
+
       - name: Borrar por fecha, sin llevarse la agenda entera
         run: python test_borrar_fecha.py
 

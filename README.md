@@ -232,6 +232,8 @@ mover Whisper a CPU.
 
 **💻 Control del PC**
 - Abre y cierra programas
+- **Varias órdenes de una vez:** *"abre Spotify y sube el volumen"*;
+  si alguna no tiene vuelta atrás, pregunta antes por todo el plan
 - **Pone música y vídeos:** *"ponme una canción"*,
   *"abre YouTube y ponme un vídeo de gatos"*; si no dices cuál, elige él.
   *"Pausa la música"*, *"siguiente canción"*
@@ -596,6 +598,7 @@ respaldo.py     Copia diaria de la base de datos, 7 días
 estado.py       Cronómetro y temporizador del servidor, guardados
 papelera.py     Deshacer lo borrado: 30 días, y recrea en Calendar
 politica.py     La puerta de toda acción: riesgo, origen y límites
+planificador.py Varias órdenes en una frase: troceo y plan de pasos
 auditoria.py    Registro de lo que hace, encadenado y verificable
 diario.py       Apunta lo que no entendió, para convertirlo en tests
 perfil.py       Ciudad, nombre y horario: lo que Jarvis sí usa
@@ -671,7 +674,8 @@ index.html      Interfaz + popup del correo (Three.js)
 ├── test_contexto.py        # Seguir el hilo                 (41 casos)
 ├── test_multimedia.py      # Música y vídeos                (76 casos)
 ├── test_politica.py        # Política y registro            (44 casos)
-├── test_freno.py           # "Para todo", con el servidor   (13 casos)
+├── test_planificador.py    # Varias órdenes en una frase    (26 casos)
+├── test_freno.py           # Freno y planes, con el servidor (21 casos)
 ├── test_cadena.py          # Las cuatro etapas de una vez
 │
 │   # TUYO: nada de esto se sube (.gitignore)

@@ -46,6 +46,7 @@ import multimedia
 import ordenes
 import papelera
 import perfil
+import planificador
 import politica
 import respaldo
 import rutinas
@@ -145,6 +146,18 @@ CONEXIONES = set()           # las pestañas abiertas ahora mismo
 # Cada cuanto se mira si toca avisar de algo. Mas a menudo no aporta: los
 # avisos van con diez minutos de antelacion.
 AVISO_CADA_S = 20
+
+
+def _enrutar_trozo(trozo):
+    """El router para un trozo de un plan. Un atasco del modelo se avisa
+    con "__atasco__" en vez de colgar el plan entero."""
+    try:
+        return enrutar(trozo)
+    except llm.SeAtasco:
+        return "__atasco__", None
+    except Exception as e:
+        print(f"[plan] router en {trozo!r}: {e}")
+        return None, None
 
 
 def recortar_historial(historial):
@@ -916,6 +929,16 @@ class Conversacion:
             await self._ejecutar_orden(*orden, pregunta, conocidos)
             return
 
+        # Varias órdenes en una frase ("abre Chrome y sube el volumen"): se
+        # trocea y cada trozo se entiende como si se hubiera dicho solo.
+        # Solo llama al modelo si de verdad hay varios trozos con verbo
+        plan = await asyncio.to_thread(
+            planificador.construir, pregunta, _enrutar_trozo,
+            lambda t: ordenes.detectar(t, estado), politica.POLITICA.nivel)
+        if plan:
+            await self._usar_plan(plan, pregunta)
+            return
+
         nombre, args = await self._enrutar(pregunta)
         if nombre == "__atasco__":
             await self.decir_turno("El modelo ha tardado demasiado. "
@@ -1386,6 +1409,11 @@ class Conversacion:
             await self._crear_cliente(datos, pregunta)
         elif tipo == "borrar_sesion":
             await self._borrar_sesion(datos, pregunta)
+        elif tipo == "plan":
+            if es_afirmacion(pregunta):
+                await self._ejecutar_plan(datos, pregunta, confirmado=True)
+            else:
+                await self.decir_turno("Vale, no hago nada.", None, pregunta)
 
     async def _accion(self, herramienta, args, funcion, pregunta="",
                       origen="voz", confirmado=False):
@@ -1403,6 +1431,76 @@ class Conversacion:
             return False, politica.frase_denegado(e)
         except politica.Confirmar as e:
             return False, f"Eso necesita tu confirmación: {e}."
+
+    async def _usar_plan(self, plan, pregunta):
+        """Un plan de varios pasos: se hace, o se pregunta antes si hace falta."""
+        if plan.motivo:
+            await self.decir_turno(f"No lo hago así: {plan.motivo}.", None, pregunta)
+            return
+        await asyncio.to_thread(auditoria.apuntar, "plan",
+                                {"pasos": planificador.describir(plan)},
+                                "permitir", "", "", "voz", pregunta)
+        if plan.irreversible:
+            # Se pregunta por el plan ENTERO y antes de empezar: preguntar a
+            # mitad dejaría hecha la mitad sin que lo hayas visto entero
+            self.pendiente["tipo"], self.pendiente["datos"] = "plan", plan
+            await self.decir_turno(
+                f"Voy a: {planificador.describir(plan)}. Hay algo que no tiene "
+                f"vuelta atrás. ¿Lo hago todo?", "confirmar", pregunta)
+            return
+        await self._ejecutar_plan(plan, pregunta)
+
+    async def _ejecutar_plan(self, plan, pregunta, confirmado=False):
+        """Los pasos en orden, enseñándolos en el panel según terminan.
+
+        Cada paso pasa por la política como si se hubiera pedido solo: si
+        uno se frena (un límite, por ejemplo), se dice y los demás siguen.
+        """
+        pasos = plan.ejecutables
+        print(f"[plan] {len(pasos)} pasos: {planificador.describir(plan)}")
+        await self.enviar(tipo="rutina", fase="inicio", titulo="Plan",
+                          nombre=f"{len(pasos)} pasos",
+                          pasos=[planificador.etiqueta(p) for p in pasos])
+        frases, fallos = [], 0
+        for i, p in enumerate(pasos):
+            try:
+                if p.tipo == "orden":
+                    dato = p.args["dato"]
+                    if p.nombre == "cronometro":
+                        f = await self._hacer_cronometro(dato)
+                    elif p.nombre == "temporizador":
+                        f = await self._hacer_temporizador(*dato)
+                    else:
+                        f = await asyncio.to_thread(multimedia.pulsar, dato)
+                    await asyncio.to_thread(auditoria.apuntar, f"orden:{p.nombre}",
+                                            {"dato": repr(dato)}, "permitir", "", f,
+                                            "voz", p.trozo)
+                else:
+                    f = await asyncio.to_thread(ejecutar, p.nombre, p.args, p.trozo,
+                                                "voz", confirmado)
+                    if p.nombre == "anadir_tarea" and f:
+                        self.hilo.apuntar_tarea(
+                            await asyncio.to_thread(memoria.ultima_apuntada), self.ahora())
+            except Exception as e:
+                print(f"[plan] {p.trozo!r}: {e}")
+                f = None
+            f = f or f"No he podido: {p.trozo}."
+            ok = not diario.parece_fallo(f)
+            fallos += not ok
+            frases.append(f)
+            await self.enviar(tipo="rutina", fase="paso", i=i, ok=ok)
+            await asyncio.sleep(PAUSA_PASO_S)
+        await self.enviar(tipo="rutina", fase="fin", fallos=fallos)
+        await self.enviar_horas()
+
+        frase = " ".join(frases)
+        if plan.conversar:
+            # Lo hecho se dice, y la pregunta del final se atiende como si
+            # se hubiera hecho sola (buscar, leer el correo, charlar)
+            await self.decir_suelto(frase, "plan")
+            await self.responder(plan.conversar.trozo)
+        else:
+            await self.decir_turno(frase, "plan", pregunta)
 
     async def detener_todo(self, pregunta=None):
         """El freno de mano: "para todo", el botón Detener o la tecla Esc.

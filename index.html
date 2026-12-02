@@ -718,6 +718,8 @@ function descifrar(el, texto) {
 function pintarRutina(m) {
   if (m.fase === 'inicio') {
     clearTimeout(secOcultar);
+    // El mismo panel enseña rutinas y planes de varias órdenes
+    document.querySelector('#secuencia h2 span').textContent = m.titulo || 'Rutina';
     document.getElementById('sec-nombre').textContent = m.nombre;
     secPasos.innerHTML = '';
     m.pasos.forEach((texto, i) => {

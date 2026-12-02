@@ -946,7 +946,7 @@ def momento_en(pregunta):
     return ""
 
 
-def ejecutar(nombre, args, frase="", origen="voz"):
+def ejecutar(nombre, args, frase="", origen="voz", confirmado=False):
     """Ejecuta la herramienta. El resultado ya viene redactado para decirlo.
 
     Pasa SIEMPRE por la política (ver politica.py): ella decide si se hace,
@@ -962,7 +962,8 @@ def ejecutar(nombre, args, frase="", origen="voz"):
                for k, v in (args or {}).items() if v is not None}
     try:
         return politica.ejecutar(nombre, limpios, lambda: funcion(**limpios),
-                                 origen=origen, frase=frase or limpios.get("frase", ""))
+                                 origen=origen, frase=frase or limpios.get("frase", ""),
+                                 confirmado=confirmado)
     except politica.Denegado as e:
         return politica.frase_denegado(e)
     except politica.Confirmar:

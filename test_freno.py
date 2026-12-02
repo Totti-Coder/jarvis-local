@@ -112,12 +112,54 @@ async def principal():
     caso("sin el texto del correo", "privado" in e["args"], False)
     caso("la cadena del registro está entera", auditoria.verificar()[0], True)
 
+    print("\nVarias órdenes en una frase")
+    hechas = []
+    rutas = {"abre spotify": ("abrir_programa", {"programa": "spotify"}),
+             "sube el volumen": ("control_sistema", {"accion": "subir volumen"}),
+             "apaga el ordenador": ("control_sistema", {"accion": "apagar"})}
+    import planificador
+    servidor.enrutar = lambda t: rutas.get(planificador._normal(t), (None, None))
+    router.FUNCIONES["abrir_programa"] = lambda programa="", **k: (
+        hechas.append(("abrir", programa)), f"Abriendo {programa}.")[1]
+    router.FUNCIONES["control_sistema"] = lambda accion="", **k: (
+        hechas.append(("sistema", accion)), "Hecho.")[1]
+    politica.POLITICA.olvidar_usos()
+
+    s5 = Socket()
+    conv5 = servidor.Conversacion(s5)
+    await conv5.responder("Abre Spotify y sube el volumen")
+    caso("hace las dos, en orden", hechas, [("abrir", "spotify"), ("sistema", "subir volumen")])
+    panel = [m for m in s5.mensajes if m.get("tipo") == "rutina"]
+    caso("las enseña en el panel como plan",
+         (panel[0].get("titulo"), panel[0].get("pasos")),
+         ("Plan", ["Abre Spotify", "Sube el volumen"]))
+    caso("y marca cada paso según termina",
+         [m.get("ok") for m in panel if m.get("fase") == "paso"], [True, True])
+    dicho = " ".join(m.get("texto", "") for m in s5.mensajes if m.get("tipo") == "token")
+    caso("cuenta lo hecho", dicho, "Abriendo spotify. Hecho.")
+
+    hechas.clear()
+    s6 = Socket()
+    conv6 = servidor.Conversacion(s6)
+    await conv6.responder("Abre Spotify y apaga el ordenador")
+    caso("con algo irreversible, no hace NADA antes de preguntar", hechas, [])
+    caso("pregunta por el plan entero", conv6.pendiente["tipo"], "plan")
+    await conv6.responder("no")
+    caso("con un no, sigue sin hacer nada", hechas, [])
+
+    await conv6.responder("Abre Spotify y apaga el ordenador")
+    await conv6.responder("sí")
+    caso("con un sí, lo hace todo (apagar incluido, ya confirmado)",
+         hechas, [("abrir", "spotify"), ("sistema", "apagar")])
+    router.FUNCIONES["control_sistema"] = lambda accion="", **k: original(accion)
+
     print("\n¿Qué has hecho hoy?")
     s4 = Socket()
     conv4 = servidor.Conversacion(s4)
     await conv4.responder("¿Qué acciones has hecho hoy?")
     dicho = " ".join(m.get("texto", "") for m in s4.mensajes if m.get("tipo") == "token")
-    caso("cuenta el correo", "enviar un correo" in dicho, True)
+    caso("cuenta lo último que ha hecho, plan incluido",
+         "abrir un programa, spotify" in dicho and "Hoy he hecho" in dicho, True)
 
 
 asyncio.run(principal())
