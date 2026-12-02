@@ -87,6 +87,10 @@ body > *{position:relative;z-index:1}
   /* Si no cabe, baja ENTERO: partido dejaba el punto arriba y la cifra abajo */
   display:inline-block;white-space:nowrap}
 .fichaje[hidden]{display:none}
+/* Grabando un acta: en rojo y siempre a la vista. Que se esté escuchando
+   una reunión no puede pasar desapercibido */
+.fichaje.grabando{color:#ff7a7a}
+.fichaje.grabando::before{background:#ff4d4d;box-shadow:0 0 8px #ff4d4d}
 /* La cuenta atrás, en cian: es de esta pestaña, no de la agenda */
 .fichaje.cuenta{color:var(--cian)}
 .fichaje.cuenta::before{background:var(--cian);box-shadow:0 0 8px var(--cian)}
@@ -352,7 +356,9 @@ kbd{border:1px solid var(--cian-tenue);border-radius:2px;
 <header class="barra">
   <span>Jarvis · <b id="conexion">conectando</b><span class="fichaje" id="fichaje"
         hidden role="status" aria-live="polite"></span><span class="fichaje cuenta"
-        id="cuenta" hidden role="timer"></span></span>
+        id="cuenta" hidden role="timer"></span><span class="fichaje grabando"
+        id="acta" hidden role="status" aria-live="polite"
+        title="Grabando la reunión para el acta"></span></span>
   <nav class="telemetria" aria-label="Estado del sistema">
     <span id="t-oido">Oído</span>
     <span id="t-modelo">Modelo</span>
@@ -649,7 +655,24 @@ const alMensaje = ev => {
   else if (m.tipo === 'horas')           pintarFichaje(m);
   else if (m.tipo === 'temporizador')    pintarCuenta(m);
   else if (m.tipo === 'rutina')          pintarRutina(m);
+  else if (m.tipo === 'acta')            pintarActa(m);
 };
+
+/* ---------- acta en marcha ---------- */
+const actaEl = document.getElementById('acta');
+let actaDesde = 0, actaReloj = null;
+function pintarActa(m) {
+  clearInterval(actaReloj);
+  actaEl.hidden = !m.activa;
+  if (!m.activa) return;
+  actaDesde = performance.now() - (m.segundos || 0) * 1000;
+  const tick = () => {
+    const s = Math.floor((performance.now() - actaDesde) / 1000);
+    actaEl.textContent = `Acta · ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  };
+  tick();
+  actaReloj = setInterval(tick, 1000);
+}
 
 /* ---------- fichaje (horas por cliente) ----------
    Igual que el cronómetro: llega "Acme, lleva N segundos" y a partir de

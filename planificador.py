@@ -60,7 +60,8 @@ VERBOS = (
 
 # Herramientas que no devuelven una respuesta hecha sino que conversan o
 # preguntan: no se pueden encadenar con nada detrás
-CONVERSAN = {"buscar_en_web", "leer_correos", "recordar_dato", "enviar_correo", None}
+CONVERSAN = {"buscar_en_web", "leer_correos", "recordar_dato", "enviar_correo",
+             "leer_documento", None}
 
 # Órdenes fijas que el plan sabe ejecutar sin hablar (devuelven su frase)
 ORDENES_EN_PLAN = {"cronometro", "temporizador", "multimedia"}

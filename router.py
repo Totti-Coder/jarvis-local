@@ -20,6 +20,7 @@ from datetime import datetime
 import llm
 
 import correo
+import documentos
 import memoria
 import multimedia
 import politica
@@ -130,6 +131,18 @@ HERRAMIENTAS = [
             "donde": {"type": "string", "enum": ["", "spotify", "youtube"],
                       "description": "Solo si lo nombra o pide un vídeo"}},
             "required": []}}},
+    {"type": "function", "function": {
+        "name": "leer_documento",
+        "description": "Lee un documento o archivo del usuario (de sus carpetas "
+                       "Documentos o Escritorio) para contestar sobre él: "
+                       "'resúmeme el informe de ventas', '¿qué pone en las notas "
+                       "de la reunión?', 'léeme el contrato'. No es para correos.",
+        "parameters": {"type": "object", "properties": {
+            "nombre": {"type": "string",
+                       "description": "Cómo se llama el documento, con las palabras "
+                                      "del usuario: 'informe de ventas', 'notas de "
+                                      "la reunión'"}},
+            "required": ["nombre"]}}},
     {"type": "function", "function": {
         "name": "enviar_correo",
         "description": "Escribe y manda un correo por Gmail a alguien de la agenda "
@@ -875,6 +888,18 @@ def enrutar(pregunta):
             _sin_tildes(pregunta)):
         print(f"[router] descarto listar_tareas: {pregunta!r} es charla")
         return None, None
+
+    # Abrir ficheros solo si la frase habla de un documento: el modelo no
+    # decide por su cuenta ponerse a leer el disco
+    if nombre == "leer_documento" and not documentos.pide_documento(pregunta):
+        print(f"[router] descarto leer_documento: {pregunta!r} no habla de un documento")
+        return None, None
+    if nombre in ("leer_correos", "buscar_en_web", None) and documentos.pide_documento(
+            pregunta) and re.match(r"^\s*(?:res[uú]meme|l[eé]eme|qu[eé] pone|qu[eé] dice|"
+                                   r"abre y lee|lee)\b", pregunta.strip().lstrip("¿"),
+                                   re.I) and not re.search(r"(?i)correo", pregunta):
+        print(f"[router] {nombre} -> leer_documento: {pregunta!r} pide un documento")
+        return "leer_documento", {"nombre": pregunta}
 
     if nombre == "buscar_en_web" and tiempo.es_del_tiempo(pregunta):
         print(f"[router] buscar_en_web -> el_tiempo: {pregunta!r} pregunta por el tiempo")

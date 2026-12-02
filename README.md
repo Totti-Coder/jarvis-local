@@ -15,7 +15,7 @@
   <img alt="Latencia" src="https://img.shields.io/badge/voz→respuesta-~0.8s-2ea44f?style=for-the-badge">
   <img alt="APIs de pago" src="https://img.shields.io/badge/API_keys-0-2ea44f?style=for-the-badge">
   <img alt="Offline" src="https://img.shields.io/badge/offline--first-100%25-2ea44f?style=for-the-badge">
-  <img alt="Router" src="https://img.shields.io/badge/router_eval-116%2F116-2ea44f?style=for-the-badge">
+  <img alt="Router" src="https://img.shields.io/badge/router_eval-120%2F120-2ea44f?style=for-the-badge">
 </p>
 
 <p align="center">
@@ -26,7 +26,7 @@
   <img alt="Piper" src="https://img.shields.io/badge/Piper-neural_TTS-7C3AED">
   <img alt="SQLite" src="https://img.shields.io/badge/SQLite-source_of_truth-003B57?logo=sqlite&logoColor=white">
   <img alt="Tests" src="https://img.shields.io/badge/tests-999_casos-2ea44f">
-  <img alt="Herramientas" src="https://img.shields.io/badge/tool_calling-14_funciones-0ea5e9">
+  <img alt="Herramientas" src="https://img.shields.io/badge/tool_calling-15_funciones-0ea5e9">
 </p>
 
 ---
@@ -222,6 +222,8 @@ mover Whisper a CPU.
 **✉️ Gmail**
 - Te resume lo que ha llegado
 - **Avisa de correos con pinta de engaño**
+- **Lee tus documentos:** *"resúmeme el informe de ventas"*
+- **Actas de reuniones** en local: *"graba la reunión"*
 - *"¿Me ha escrito Ana?"*
 - **Tú dices el encargo, él redacta**
 - Popup editable antes de enviar
@@ -611,6 +613,9 @@ voz_propia.py   Reconocer tu voz antes de lo irreversible
 secreto.py      Secretos cifrados con DPAPI: token, voz, clave del registro
 programadas.py  Lo que hace solo a su hora, decidido al crearlo
 correo_riesgo.py Señales de engaño en un correo, sin modelo
+frontera.py     Lo de fuera, sin invisibles ni imitaciones de Jarvis
+documentos.py   Leer tus documentos: solo lectura, solo tus carpetas
+actas.py        Actas de reuniones: transcribe, resume, tira el audio
 auditoria.py    Registro de lo que hace, encadenado y verificable
 diario.py       Apunta lo que no entendió, para convertirlo en tests
 perfil.py       Ciudad, nombre y horario: lo que Jarvis sí usa
@@ -690,6 +695,10 @@ index.html      Interfaz + popup del correo (Three.js)
 ├── test_voz_propia.py      # Tu voz, con el modelo real     (31 casos)
 ├── test_secreto.py         # Token cifrado, registro firmado (15 casos)
 ├── test_programadas.py     # Programadas y correos-engaño   (49 casos)
+├── test_ataques.py         # Batería de ataques             (54 casos)
+├── test_documentos.py      # Leer documentos                (23 casos)
+├── test_actas.py           # Actas de reuniones             (23 casos)
+├── test_acta_real.py       # Un acta de verdad, con modelos  (9 casos)
 ├── test_freno.py           # Todo el recorrido, servidor    (38 casos)
 ├── test_cadena.py          # Las cuatro etapas de una vez
 │
@@ -730,7 +739,8 @@ SILENCIO_CORTE_S  = 1.8                      # silencio que da por terminado
 | ✅ Control del PC con lista blanca | |
 | ✅ Avisos a la hora, sin preguntar | |
 | ✅ Eval suite del router | |
-| ✅ Cronómetro por voz y con botones | ⬜ Actas locales de reuniones |
+| ✅ Cronómetro por voz y con botones | |
+| ✅ Actas locales de reuniones | |
 | ✅ Horas por cliente + exportar a CSV | |
 | ✅ Rutinas por voz (lista cerrada de pasos) | |
 | ✅ Temporizador y pomodoros | |

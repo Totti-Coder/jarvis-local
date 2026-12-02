@@ -77,6 +77,15 @@ jobs:
       - name: Programadas y correos con pinta de engaño
         run: python test_programadas.py
 
+      - name: Batería de ataques — SSRF, inyección, dominios trampa
+        run: python test_ataques.py
+
+      - name: Leer documentos — solo lectura y solo en tus carpetas
+        run: python test_documentos.py
+
+      - name: Actas de reuniones — documento y tareas no inventadas
+        run: python test_actas.py
+
       - name: Borrar por fecha, sin llevarse la agenda entera
         run: python test_borrar_fecha.py
 

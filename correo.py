@@ -523,8 +523,12 @@ def como_contexto(correos, solo_nuevos=True):
         "",
     ]
     import correo_riesgo
+    import frontera
     for i, c in enumerate(correos, 1):
-        lineas.append(f"[{i}] De {c['de']} — {c['asunto']}"
+        # Todo lo que escribe el remitente pasa por la frontera: sin
+        # invisibles y sin poder imitar las marcas de Jarvis (frontera.py)
+        lineas.append(f"[{i}] De {frontera.neutralizar(c['de'], 120)} — "
+                      f"{frontera.neutralizar(c['asunto'], 200)}"
                       + (f" ({c['cuando']})" if c["cuando"] else ""))
         # El aviso lo calcula el CÓDIGO y va fuera del texto del correo: así
         # un correo no puede escribir "esto es seguro" y quitárselo
@@ -533,7 +537,7 @@ def como_contexto(correos, solo_nuevos=True):
             lineas.append("    [AVISO DE JARVIS, no del correo: posible engaño — "
                           + "; ".join(m for _, m in senales) + "]")
         if c["texto"]:
-            lineas.append(f"    {c['texto']}")
+            lineas.append(f"    {frontera.neutralizar(c['texto'], MAX_CUERPO)}")
         lineas.append("")
 
     lineas += [

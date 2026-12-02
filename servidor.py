@@ -33,6 +33,7 @@ from fastapi.staticfiles import StaticFiles
 import buscar
 import calendario
 import correo
+import actas
 import auditoria
 import aviso_escritorio
 import contexto
@@ -47,6 +48,7 @@ import ordenes
 import papelera
 import perfil
 import correo_riesgo
+import documentos
 import planificador
 import politica
 import programadas
@@ -435,6 +437,100 @@ async def vuelta_de_programadas(ahora=None):
     return lanzadas
 
 
+# ---------------------------------------------------------------
+# ACTAS: una para todo el servidor, con el micrófono del PC
+# ---------------------------------------------------------------
+
+ACTA = None                 # actas.Acta en marcha
+GRABADORA = None            # el micrófono que la escucha, aparte del de hablarle
+TAREA_ACTA = None
+
+
+def _chat_sin_herramientas(mensajes):
+    r = llm.chat(model=MODELO_LLM, messages=mensajes,
+                 options={"num_ctx": NUM_CTX, "temperature": 0.2})
+    return r["message"]["content"]
+
+
+async def _pintar_acta():
+    for c in list(CONEXIONES):
+        await c.enviar(tipo="acta", activa=ACTA is not None,
+                       segundos=ACTA.segundos() if ACTA else 0)
+
+
+async def empezar_acta():
+    global ACTA, GRABADORA, TAREA_ACTA
+    ACTA = actas.Acta(ahora_servidor())
+    GRABADORA = Microfono()
+    GRABADORA.empezar()
+    TAREA_ACTA = asyncio.create_task(_bucle_acta())
+    await asyncio.to_thread(auditoria.apuntar, "acta", {"accion": "empezar"}, "permitir",
+                            "", str(ACTA.ruta.name), "voz", "")
+    await _pintar_acta()
+
+
+async def _transcribir_trozo():
+    """Lo grabado desde la última vez, a texto. El audio se tira aquí."""
+    audio = GRABADORA.sacar() if GRABADORA else None
+    if audio is None or len(audio) < FRECUENCIA:
+        return
+    texto = await asyncio.to_thread(transcribir, audio, stt_bueno, "acta")
+    del audio
+    if ACTA is not None:
+        await asyncio.to_thread(ACTA.anadir, texto)
+
+
+async def _bucle_acta():
+    """Cada 30 s, lo grabado a texto. A las 2 horas se para solo."""
+    while ACTA is not None:
+        await asyncio.sleep(actas.TROZO_S)
+        try:
+            await _transcribir_trozo()
+        except Exception as e:
+            print(f"[acta] no se pudo transcribir un trozo: {e}")
+        if ACTA is not None and ACTA.segundos() > actas.MAX_S:
+            ruta, resumen, tareas = await cerrar_acta()
+            await entregar(f"Llevaba dos horas grabando y he parado el acta. "
+                           f"La tienes en Documentos, carpeta Jarvis.", "acta")
+
+
+def _soltar_grabadora():
+    global GRABADORA, TAREA_ACTA
+    if GRABADORA:
+        GRABADORA.parar()
+    GRABADORA = None
+    if TAREA_ACTA and TAREA_ACTA is not asyncio.current_task():
+        TAREA_ACTA.cancel()
+    TAREA_ACTA = None
+
+
+async def cerrar_acta(resumir=True):
+    """Para de grabar, transcribe lo último y escribe el acta. Devuelve
+    (ruta, resumen, tareas). Sin resumir (el freno de mano), lo grabado
+    queda en el acta parcial, sin pasar por el modelo."""
+    global ACTA
+    acta = ACTA
+    if acta is None:
+        return None, "", []
+    try:
+        await _transcribir_trozo()
+    except Exception as e:
+        print(f"[acta] último trozo: {e}")
+    _soltar_grabadora()
+    ACTA = None
+    await _pintar_acta()
+    if not resumir:
+        return acta.ruta.with_suffix(".parcial.md"), "", []
+    resumen, decisiones, tareas = await asyncio.to_thread(
+        actas.resumir, acta, _chat_sin_herramientas)
+    ruta = await asyncio.to_thread(acta.guardar, resumen, decisiones, tareas,
+                                   ahora_servidor())
+    await asyncio.to_thread(auditoria.apuntar, "acta", {"accion": "terminar",
+                            "tareas": len(tareas)}, "permitir", "", ruta.name, "voz", "")
+    print(f"[acta] {ruta}  ({len(tareas)} tareas)")
+    return ruta, resumen, tareas
+
+
 async def vigilante():
     """El unico reloj del servidor: avisa haya pestañas o no."""
     while True:
@@ -576,6 +672,8 @@ class Conversacion:
             await self.enviar(tipo="crono", **self.crono.estado())
             await self.enviar_horas()
             await self.enviar_temporizador()      # lo que ya estuviera en marcha
+            await self.enviar(tipo="acta", activa=ACTA is not None,
+                              segundos=ACTA.segundos() if ACTA else 0)
 
             await self.enviar(tipo="estado", valor="inactivo")
 
@@ -1074,6 +1172,11 @@ class Conversacion:
             if material is None:
                 return
             nombre = None
+        elif nombre == "leer_documento":
+            material = await self._material_del_documento(args, pregunta)
+            if material is None:
+                return
+            nombre = None
 
         if nombre == "control_sistema":
             if await self._confirmar_accion(args, pregunta):
@@ -1156,6 +1259,8 @@ class Conversacion:
             await self.decir_turno(frase, "música", pregunta)
         elif tipo == "voz":
             await self._usar_voz(dato, pregunta)
+        elif tipo == "acta":
+            await self._usar_acta(dato, pregunta)
         elif tipo == "deshacer":
             await self._deshacer(pregunta)
         elif tipo == "contexto":
@@ -1521,6 +1626,8 @@ class Conversacion:
             await self._muestra_de_voz(datos, pregunta)
         elif tipo == "programada":
             await self._guardar_programada(datos, pregunta)
+        elif tipo == "acta_tareas":
+            await self._apuntar_tareas_acta(datos, pregunta)
         elif tipo == "quitar_programadas":
             if es_afirmacion(pregunta):
                 n = await asyncio.to_thread(programadas.quitar, datos)
@@ -1699,6 +1806,45 @@ class Conversacion:
         else:
             await self.decir_turno(frase, "plan", pregunta)
 
+    async def _usar_acta(self, accion, pregunta):
+        """"Graba la reunión", "termina el acta", "¿estás grabando?"."""
+        if accion == "estado":
+            frase = (f"Sí, llevo {round(ACTA.segundos() / 60)} minutos grabando el acta."
+                     if ACTA else "No, no estoy grabando ninguna reunión.")
+            await self.decir_turno(frase, "acta", pregunta)
+            return
+        if accion == "empezar":
+            if ACTA:
+                await self.decir_turno(f"Ya estoy grabando el acta desde hace "
+                                       f"{round(ACTA.segundos() / 60)} minutos.",
+                                       "acta", pregunta)
+                return
+            await empezar_acta()
+            # En voz alta y para todos: quien está en la reunión tiene que saberlo
+            await self.decir_turno(actas.ANUNCIO, "acta", pregunta)
+            return
+        if not ACTA:
+            await self.decir_turno("No estaba grabando ninguna reunión.", None, pregunta)
+            return
+        await self.decir_suelto("Paro de grabar. Un momento, que preparo el acta.", "acta")
+        await self.enviar(tipo="estado", valor="pensando")
+        ruta, resumen, tareas = await cerrar_acta()
+        if tareas:
+            self.pendiente["tipo"], self.pendiente["datos"] = "acta_tareas", tareas
+        await self.decir_turno(actas.frase_final(ruta, resumen, tareas), "acta", pregunta)
+
+    async def _apuntar_tareas_acta(self, tareas, pregunta):
+        if not es_afirmacion(pregunta):
+            await self.decir_turno("Vale, no apunto nada. Están en el acta.", None, pregunta)
+            return
+        hechas = 0
+        for t in tareas:
+            r = await asyncio.to_thread(ejecutar, "anadir_tarea",
+                                        {"texto": t["texto"], "cuando": t.get("cuando", "")},
+                                        pregunta, "voz")
+            hechas += bool(r) and not diario.parece_fallo(r)
+        await self.decir_turno(f"Apuntadas {hechas} de {len(tareas)}.", "agenda", pregunta)
+
     async def _crear_programada(self, p, resto, pregunta):
         """Entiende QUÉ hacer ahora, contigo delante, y pregunta antes de
         guardarlo: algo que Jarvis hará solo cada día merece un "sí"."""
@@ -1790,6 +1936,11 @@ class Conversacion:
             await cancelar_temporizador()
             await self.enviar_temporizador()
             hecho.append("temporizador cancelado")
+        if ACTA is not None:
+            # Dejar de escuchar una reunión es lo primero que tiene que
+            # poder hacer un freno. Sin resumir: lo grabado queda como estaba
+            await cerrar_acta(resumir=False)
+            hecho.append("dejo de grabar la reunión")
         permitir_voz()
 
         frase = ("Parado: " + ", ".join(hecho) + "." if hecho
@@ -1980,6 +2131,36 @@ class Conversacion:
                                     " ".join(avisos), "sistema", pregunta)
             await self.decir_suelto(" ".join(avisos), "seguridad")
         return correo.como_contexto(correos, nuevos)
+
+    async def _material_del_documento(self, args, pregunta):
+        """Busca el documento en tus carpetas y lo devuelve para leer.
+
+        Como el correo: lo que pone lo ha podido escribir cualquiera, así
+        que va al conversador, que no tiene herramientas (ver documentos.py).
+        """
+        await self.enviar(tipo="herramienta", nombre="buscando el documento")
+        nombre = (args or {}).get("nombre") or pregunta
+        candidatos = await asyncio.to_thread(documentos.buscar, nombre)
+        if not candidatos:
+            await self.decir_turno("No encuentro ningún documento así en Documentos "
+                                   "ni en el Escritorio.", "documento", pregunta)
+            return None
+        if len(candidatos) > 1:
+            nombres = "; ".join(c.stem for c in candidatos[:4])
+            await self.decir_turno(f"Encuentro varios: {nombres}. Dime cuál, con su "
+                                   f"nombre.", "documento", pregunta)
+            return None
+        ruta = candidatos[0]
+        texto, motivo = await asyncio.to_thread(documentos.leer, ruta)
+        await asyncio.to_thread(auditoria.apuntar, "leer_documento", {"fichero": ruta.name},
+                                "denegar" if motivo else "permitir", motivo or "", "",
+                                "voz", pregunta)
+        if motivo:
+            await self.decir_turno(f"No puedo leer {ruta.stem}: {motivo}.", "documento",
+                                   pregunta)
+            return None
+        print(f"[documento] {ruta}")
+        return documentos.como_contexto(ruta.name, texto)
 
     # ---------------------------------------------------------------
     # 3. LO IRREVERSIBLE SE PREGUNTA ANTES

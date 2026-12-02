@@ -32,6 +32,7 @@ Stdlib pura: corre en el CI, y el DNS se puede sustituir en los tests.
 """
 
 import ipaddress
+import re
 import socket
 import urllib.parse
 import urllib.request
@@ -49,13 +50,35 @@ def resolver(host):
 
 
 def es_interna(ip):
-    """¿Esa dirección es de tu equipo o de tu red?"""
+    """¿Esa dirección NO es de internet? Entonces no se abre.
+
+    Antes se miraba una lista de rangos privados, y la prueba de ataques
+    (test_ataques.py) encontró uno que faltaba: 100.64.0.0/10, el de las
+    redes de operador... y el que usa Tailscale para tu red privada. Ahora
+    la regla va al revés: solo pasa lo que es PÚBLICO de verdad
+    (is_global). Lo que no se sepa que es público, no se abre.
+    """
     try:
         d = ipaddress.ip_address(ip)
     except ValueError:
         return True          # si no se entiende, no se abre
-    return (d.is_private or d.is_loopback or d.is_link_local
-            or d.is_reserved or d.is_multicast or d.is_unspecified)
+    # Una IPv4 metida en IPv6 (::ffff:127.0.0.1) se juzga como la IPv4
+    mapeada = getattr(d, "ipv4_mapped", None)
+    if mapeada is not None:
+        d = mapeada
+    return not d.is_global or d.is_multicast
+
+
+def _ip_escrita_rara(host):
+    """"2130706433", "0x7f000001", "0177.0.0.1" o "127.1" son 127.0.0.1
+    escrita de otra forma. Unos sistemas las resuelven y otros no; aquí
+    se traducen siempre, para no depender de cuál toque."""
+    if not re.fullmatch(r"[0-9a-fA-FxX.]+", host or ""):
+        return None
+    try:
+        return socket.inet_ntoa(socket.inet_aton(host))
+    except OSError:
+        return None
 
 
 def motivo_rechazo(url, dns=None):
@@ -81,12 +104,13 @@ def motivo_rechazo(url, dns=None):
     if not host:
         return "sin destino"
 
-    # Una IP escrita a pelo no necesita DNS
+    # Una IP escrita a pelo no necesita DNS, tampoco escrita de forma rara
     try:
         ipaddress.ip_address(host)
         direcciones = [host]
     except ValueError:
-        direcciones = dns(host)
+        rara = _ip_escrita_rara(host)
+        direcciones = [rara] if rara else dns(host)
         if not direcciones:
             return f"no se resuelve {host!r}"
 

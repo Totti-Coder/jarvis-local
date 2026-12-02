@@ -15,6 +15,7 @@ Stdlib pura: corre en el CI.
 import re
 from dataclasses import dataclass, field
 
+import actas
 import auditoria
 import contexto
 import cronometro
@@ -93,6 +94,9 @@ def detectar(frase, estado=None):
             # Ahora se hace la que se entiende y el resto sigue su camino.
             return ("parciales", (plan, " y ".join(resto)))
 
+    a = actas.orden(frase)
+    if a:
+        return ("acta", a)
     t = temporizador.orden(frase, estado.temporizador_activo)
     if t:
         return ("temporizador", t)

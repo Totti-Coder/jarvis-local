@@ -106,6 +106,11 @@ CASOS = [
     ("Quiero escuchar algo de Estopa",               "reproducir", "musica"),
     ("Ponme un vídeo de gatos en YouTube",           "reproducir", "musica"),
     ("¿Qué canción es esta?",                        None,         "charla"),
+    # ---- tus documentos: leer, solo si habla de uno ----
+    ("Resúmeme el informe de ventas",                "leer_documento", "documentos"),
+    ("¿Qué pone en las notas de la reunión?",        "leer_documento", "documentos"),
+    ("Léeme el contrato de alquiler",                "leer_documento", "documentos"),
+    ("¿Qué es un documento PDF?",                    None,             "charla"),
     # "administrador de TAREAS" no es apuntar una tarea
     ("Abre el administrador de tareas",              "abrir_programa", "sistema"),
     ("Abre el panel de control",                     "abrir_programa", "sistema"),
@@ -212,7 +217,7 @@ print("\n" + "-" * 74)
 print("POR CATEGORÍA")
 print("-" * 74)
 for cat in ("apuntar", "consultar", "completar", "reloj", "recordar",
-            "buscar", "tiempo", "sistema", "musica", "correo", "charla"):
+            "buscar", "tiempo", "sistema", "musica", "documentos", "correo", "charla"):
     if not total_categoria[cat]:
         continue
     n, t = por_categoria[cat], total_categoria[cat]

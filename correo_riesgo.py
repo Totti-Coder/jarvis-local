@@ -84,8 +84,18 @@ def _normal(s):
 
 
 def dominio_de(direccion):
-    m = re.search(r"@([a-z0-9.-]+\.[a-z]{2,})", (direccion or "").lower())
-    return m.group(1) if m else ""
+    """Lo que va tras la @, TAL CUAL: con letras de otros alfabetos si las
+    lleva. Antes solo se aceptaban a-z, y "pаypal.com" (con una "а"
+    cirílica) se quedaba sin dominio y sin aviso: el engaño perfecto."""
+    m = re.search(r"@([^\s<>@]+\.[^\s<>@]{2,})", (direccion or "").lower())
+    return m.group(1).rstrip(">.") if m else ""
+
+
+def _homografo(dominio):
+    """¿Usa letras que imitan a otras? Letras no ASCII, o la forma en
+    punycode (xn--) con la que viajan por internet."""
+    return bool(dominio) and (not dominio.isascii()
+                              or any(p.startswith("xn--") for p in dominio.split(".")))
 
 
 def _es_de(dominio, oficiales):
@@ -99,7 +109,8 @@ def _imitado(dominio):
     "paypa1-seguro.com" se parece a "paypal.com"."""
     if not dominio or _es_de(dominio, OFICIALES):
         return None
-    for oficial in OFICIALES:
+    # En el orden de MARCAS: "amazon-es.com" imita a amazon.es, no a amazon.co.uk
+    for oficial in (d for ds in MARCAS.values() for d in ds):
         base = oficial.split(".")[0]
         # La marca metida dentro de otro dominio: "santander.es.cuentas.com"
         if len(base) >= 4 and base in dominio:
@@ -126,7 +137,9 @@ def senales(c):
             salida.append(("grave", f"dice ser de {marca.title()} pero escribe desde {dominio}"))
             break
 
-    imitado = _imitado(dominio)
+    if _homografo(dominio):
+        salida.append(("grave", f"su dominio, {dominio}, usa letras que imitan a otras"))
+    imitado = None if _homografo(dominio) else _imitado(dominio)
     if imitado and not any("dice ser" in m for _, m in salida):
         salida.append(("grave", f"su dominio, {dominio}, imita a {imitado}"))
 

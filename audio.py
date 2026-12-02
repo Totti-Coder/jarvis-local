@@ -93,6 +93,16 @@ class Microfono:
             salida.append(round(float(np.clip((db + 75) / 40, 0, 1)), 3))
         return salida
 
+    def sacar(self):
+        """Se lleva lo grabado hasta ahora y empieza de cero, sin parar de
+        grabar. Para las actas: cada trozo se transcribe y se tira."""
+        with self._lock:
+            if not self.trozos:
+                return None
+            audio = np.concatenate(self.trozos, axis=0).flatten()
+            self.trozos = []
+        return audio
+
     def audio_reciente(self, segundos):
         """Solo los últimos N segundos, para que las parciales no crezcan sin fin."""
         audio = self.audio()

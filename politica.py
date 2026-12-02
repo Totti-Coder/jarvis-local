@@ -69,7 +69,7 @@ def _control_sistema(args):
 CATALOGO = {
     # Solo miran
     "que_hora_es": LECTURA, "listar_tareas": LECTURA, "el_tiempo": LECTURA,
-    "buscar_en_web": LECTURA, "leer_correos": LECTURA,
+    "buscar_en_web": LECTURA, "leer_correos": LECTURA, "leer_documento": LECTURA,
     # Se deshacen: papelera, volver a abrir, pausar
     "anadir_tarea": REVERSIBLE, "completar_tarea": REVERSIBLE,
     "recordar_dato": REVERSIBLE, "abrir_programa": REVERSIBLE,
